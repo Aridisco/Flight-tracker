@@ -24,19 +24,29 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.ctl{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
 @media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox,#infobox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
 @media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
-/* dashboard orizzontale: tutto in una schermata (schermi larghi e alti almeno 600 px) */
+/* dashboard orizzontale: 2 colonne x 2 righe che riempiono la finestra, bordi allineati.
+   --P e il passo dei punti: la colonna sinistra e larga esattamente 216 punti, il resto si adatta. */
 @media (min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20){
-  body{max-width:none;padding:14px}
-  #wrap{--wl:min(calc((100dvh - 174px)/.963),calc((100vw - 40px)*.55));--bh:calc(var(--wl)/1.565 + 28px);
-    grid-template-columns:var(--wl) minmax(0,1fr);grid-template-areas:"board map" "info ctl" "meta meta";gap:12px;align-items:stretch}
+  body{max-width:none;margin:0;padding:14px}
+  #wrap{--W:calc(100vw - 28px);--H:calc(100dvh - 28px);
+    --P:min(calc((var(--W) - 472px)/216),calc((var(--H) - 102px)/209));
+    height:var(--H);gap:12px;align-items:stretch;
+    grid-template-columns:calc(var(--P)*216 + 30px) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) calc(var(--P)*70 + 30px) 18px;
+    grid-template-areas:"board map" "info ctl" "meta meta"}
   #left{display:contents}
-  #board,#mapbox,#infobox{max-width:none;margin:0;display:flex;align-items:center}
-  #board{grid-area:board}#infobox{grid-area:info}
-  #board canvas,#infobox canvas{width:100%}
-  #mapbox{grid-area:map;width:calc((var(--bh) - 28px)*1.316 + 28px);max-width:100%;justify-self:center}
-  .ctl{grid-area:ctl;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:10px 14px;align-content:center}
-  .ctl .ttl{grid-column:1/-1;margin:0}.ctl .grp{margin:0}.ctl .note{display:none}
-  .meta{grid-area:meta;margin:0 2px}
+  #wrap #board,#wrap #mapbox,#wrap #infobox{position:relative;margin:0;max-width:none;min-width:0;min-height:0}
+  #board{grid-area:board}#mapbox{grid-area:map}#infobox{grid-area:info}
+  #board canvas,#mapbox canvas,#infobox canvas{position:absolute;left:14px;top:14px;width:calc(100% - 28px);height:calc(100% - 28px)}
+  #wrap .ctl{grid-area:ctl;margin:0;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:10px 16px;align-content:space-evenly;padding:12px 14px}
+  .ctl .ttl{grid-column:1/-1;margin:0}
+  .ctl .grp{margin:0;min-width:0}
+  .ctl .grp:nth-child(4){grid-column:1/-1}
+  .ctl .note{display:none}
+  .ctl button,.ctl input{min-height:clamp(38px,calc(var(--P)*11),64px)}
+  .ctl .btns{flex-wrap:nowrap}
+  .meta{grid-area:meta;margin:0 2px;align-self:end}
 }
 @media (max-width:360px){.ctl{padding:14px 10px}button,input{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -113,6 +123,21 @@ const cv=$('cv'),cx=cv.getContext('2d'),mq=matchMedia('(min-width:640px) and (mi
 let GW=120,ROWS=164,LAY='tall';
 function setLay(){LAY=mq.matches?'wide':'tall';GW=LAY==='wide'?216:120;ROWS=LAY==='wide'?124:164}
 const dpr=()=>Math.min(devicePixelRatio||1,3);
+const dq=matchMedia('(min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20)');
+let DASH=false,dashP=0;
+// Geometria di una tela a punti. Dashboard: il passo dei punti e unico (dashP) e la griglia riempie la card.
+// Altri layout: le colonne sono fisse e l'altezza segue.
+function geom(c,bc,br){
+  const bb=c.getBoundingClientRect(),w=bb.width||340,d=dpr();let h,p,cols,rows,ox=0,oy=0;
+  if(DASH){h=bb.height||200;p=dashP||w/bc;cols=Math.max(1,Math.round(w/p));rows=Math.max(1,Math.round(h/p));ox=(w-cols*p)/2;oy=(h-rows*p)/2;c.style.height=''}
+  else{p=w/bc;cols=bc;rows=br;h=Math.ceil(rows*p);c.style.height=h+'px'}
+  const W=Math.round(w*d),H=Math.round(h*d);if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  return{w,h,p,cols,rows,ox,oy,d,r:p*.38,k:[W,H,cols,rows,p.toFixed(3)].join()}}
+function cached(store,g,extra,paint){const k=g.k+extra;if(store.k!==k){const c=document.createElement('canvas');c.width=Math.round(g.w*g.d);c.height=Math.round(g.h*g.d);
+  const b=c.getContext('2d');b.setTransform(g.d,0,0,g.d,g.ox*g.d,g.oy*g.d);paint(b);store.c=c;store.k=k}return store.c}
+function blit(x,c,bgc,g){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(bgc,0,0);x.setTransform(g.d,0,0,g.d,g.ox*g.d,g.oy*g.d)}
+const offDots=g=>b=>{b.fillStyle=OFF;b.beginPath();for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){b.moveTo((x+.5)*g.p+g.r,(y+.5)*g.p);b.arc((x+.5)*g.p,(y+.5)*g.p,g.r,0,6.2832)}b.fill()};
+const BG={},MBG={},IBG={};
 const ev={id:CONFIG.num+CONFIG.dep,num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz};
 let st={gate:'',delay:0,stat:0},radar=null,radarAt=0,radarErr='',bg=null,bgKey='';
 const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,p=r(c-a),q=r(d-b),h=Math.sin(p/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(q/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
@@ -183,18 +208,12 @@ function wide(o,m){
 function scene(){const o=[],m=model();LAY==='wide'?wide(o,m):tall(o,m);return o}
 
 function draw(){
-  setLay();
-  const w=cv.clientWidth||340,d=dpr(),p=w/GW,h=Math.ceil((ROWS+14)*p);
-  const k=w+'x'+d+LAY;
-  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.height=h+'px'}
-  if(bgKey!==k){bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height;
-    const b=bg.getContext('2d');b.scale(d,d);b.fillStyle=OFF;b.beginPath();
-    const r=p*.38;for(let y=0;y<ROWS+14;y++)for(let x=0;x<GW;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}
-    b.fill();bgKey=k}
-  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(bg,0,0);
-  cx.setTransform(d,0,0,d,0,0);
-  const groups={};scene().forEach(([x,y,c])=>(groups[c]??=[]).push([x,y]));
-  const r=p*.38;
+  setLay();DASH=dq.matches;
+  if(DASH)dashP=(cv.getBoundingClientRect().width||216)/216;
+  const g=geom(cv,GW,ROWS+14),p=g.p,r=g.r;
+  blit(cx,cv,cached(BG,g,'',offDots(g)),g);
+  const sx=Math.max(0,Math.floor((g.cols-GW)/2)),sy=DASH?Math.max(0,Math.floor((g.rows-(ROWS+14))/2)):0;
+  const groups={};scene().forEach(([x,y,c])=>(groups[c]??=[]).push([x+sx,y+sy]));
   for(const c in groups){cx.fillStyle=c;cx.shadowColor=c==SEP?'transparent':c+'88';cx.shadowBlur=p*.8;cx.beginPath();
     groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
   cx.shadowBlur=0;
@@ -254,48 +273,52 @@ async function poll(){
 }
 
 // ---- mappa a punti: terra (bitmap), rotta (cerchio massimo) e aereo ----
-// MASK: 100x76 celle, 1 = terra, per il riquadro MAP. Se cambi rotta fuori da questo riquadro
-// la mappa va rigenerata (terra/mare); rotta e aereo funzionano comunque se restano dentro.
-const MAP={lon0:-6.5,lon1:9.5,lat0:37.5,lat1:46.5,C:100,R:76,
-mask:'AAAAAf//////////8AAAAAf//////////wAAAAA///////////AAAAAD//////////8AAAAAv//////////wAAAAA///////////AAAAAH//////////8AAAAAP//////////wAAAAAf//////////AAAAAC//////////8AAAAAf//////////wAAAAB3//////////AAAAAH//////////8AAAAAf//////////wAAAAB///////////AAAAAH//////////8AAAAAf//////////wAAAAB///////////AAAAAH/////////8EAAAAA//////////gAAAAAD/////////8AAAAAAP/////////gAAAAAA/////////8AAAAAAD////////8AAWAAAAf////////gAD/wOAB/////x//8AAP///4/////+AP/gAA//////////wAP8AAD/////////+AAHAAAP/////////wAAAAAB//////////AAAAAAH/////////8AAAAAAf/////////wAAAAAH//////////AAAAAB//////////+AAAAAH//////////4AAAAAf//////////AAAAAD//////////+AAAAAH//////////4AAAAA+//////////AAAAAB7/////////wAAAAADv////////+AAAAAAO/////////gAAAAAAT////////8AAAAAAAP////////AAAAAAAA////////AAAAAAAIf///////4AAAAAAAD////////AAAAAAAAf///////8AAAAAAAP////////gAAAAAAA////////8AAAAAAAB////////gAAAAAAAH///////+AAAAAAAAP///////wAAAAAAAA///////+AAABgAAAH///////wAAEDAAAAf///////AAAwAAAAA///////4AAPwAAAAH///////gAB/AAAAAf//////+AAA4AAAAB///////4AABAAAAAH///////gAAAAAAAAf//////+ACAAAAAAA4//////8AQAAAAAADj//////4AAAAAAAAAP//////wEAAAAAAAA//////+AAAAAAAAAD//////gAAAAAAAAAP/////8AAAAAAAAAA//////gAAAAAAAAAD/////+AAAAAAAAAAP/////wAAAAAAAAAA//////AAAAAAAAAAD/////8AAAAAAAAAAP/////wAAAAAAAAAA/////wAAAAAAAAAAA='};
+// MASK: 400x270 celle, 1 = terra, lon -16..16 e lat 34..50. La vista (zoom e centro) si calcola dalla rotta;
+// se la rotta esce da questo riquadro la mappa va rigenerata.
+const MASK='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAABnAAA/////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAH8AAD////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAfwAAf////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAIB/gAA/////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAD+AAA////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/gAf////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//H/////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAACA////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAOD////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAP4AAH////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAD/gAAf///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAf//AAg////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAf//+P//////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAH///9//////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAf//////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAG//////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAf/////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAf//////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAf/////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAB//////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAB//////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAB//////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAH//////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAOf////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAH////////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAf/////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAB//////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAfP////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAH/////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAf/////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAB/////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAf////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAH////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAf////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAT///////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAABv///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX/////////////////////////////u/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/////////////////////////////8B////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////gD////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////////////4Af////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAn///////////////////////////uAD////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAADP//////////////////////////8AAf////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOf//////////////////////////gAB/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9//////////////////////////+AAD////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////////////4AAP8P//wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////////////gAA/wf//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB+///////////////////////////AAD/C//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH7//////////////////////////8AAP5d//wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf3//////////////////////////4AAflz//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB////////////////////////////wAA8Zv/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH////////////////////////////AADxg//wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////////////8AAGGD//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////+gAAAZv/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////////////////////4AAAAi//wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAv///////////////////////////gAAACD//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////+AAAAAH/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////////////4AAAAAv/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////////////wAAAADf/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////////////AAAAAG/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////j//////8AAAAAN/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////4D//////wAAAAAT/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////////////////AB//////gAAAAAf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////4AB/////+AAAAAH/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////AAD/////8AAAAAP/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////4AAD/////4AAAAIf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////gAAD/////wAAAAQ/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////8AAAD/////gAAAAl/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////gAAAD/////gAAABL8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////////8AAAAP/////AAAAAHwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////////////////+AAAAA//////AAAAAPAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAP/////////////////+AAAAAD/////+AAAAAcAAAAAAAAAAAAAAAAP8AAAAAAAAAAAA//////////////////gAAAAAH/////8AAAAAQAAAAAAAAAAAAAAAD/4AAIAAAAAAAAD/////////////////4AAAAAAf/////8AAAABAAAAAAAAAAAAAAAAf/5//+AAAAAAAAf//////////5//////AAAAAAB//////8AAAAEAAAAAAAAAAAAAAAB//////wAAEAAAB///////////D/////4AAAAAAH//////wAAAAAAAAAAAAAAAAAAAAH//////8Af4AAAP//////////4B/////AAAAAAAP//////gAAAAAAAAAAAAAAAAAAAB//////////+/AH///////////AAx///wAAAAAAA//////+AAAAAAAAAAAAAAAAAAAAf////////////j///////////wAAAf//AAAAAAAB//////8AAAAAAAAAAAAAAAAAAA/////////////////////////+AAAB//4AAAAAAAH//////wAAAAAAAAAAAAAAAAAAP/////////////////////////gAAAD//AAAAAAAAf//////AAAAAAAAAAAAAAAAAAB/////////////////////////8AAAAB/wAAAAAAAA//////+AAAAAAAAAAAAAAAAAAH/////////////////////////wAAAAAIAAAAAAAAD//////4AAAAAAAAAAAAAAAAAAf////////////////////////+AAAAAAAAAAAAAAAf//////gAAAAAAAAAAAAAAAAAB/////////////////////////4AAAAAAAAAAAAEAB//////+AAAAAAAAAAAAAAAAAAH/////////////////////////AAAAAAAAAAAAAQAA//////8AAAAAAAAAAAAAAAAAAP////////////////////////8AAAAAAAAAAAABAAD//////wAAAAAAAAAAAAAAAAAAP////////////////////////wAAAAAAAAAAAAEAcH//////AAAAAAAAAAAAAAAAAAA/////////////////////////AAAAAAAAAAAAAQBAH/////+AAAAAAAAAAAAAAAAAAH////////////////////////8AAAAAAAAAAAAfAAAP/////4AAAAAAAAAAAAAAAAAAb////////////////////////4AAAAAAAAAAAH8AAA//////wAAAAAAAAAAAAAAAAAAP////////////////////////gAAAAAAAAAAB/4AAB//////gAAAAAAAAAAAAAAAAAA/////////////////////////AAAAAAAAAAAH/gAAD/////+AAAAAAAAAAAAAAAAAAD////////////////////////8AAAAAAAAAAA/+AAAf/////8AAAAAAAAAAAAAAAAAAH////////////////////////wAAAAAAAAAAH/4AAAH/////4AAAAAAAAAAAAAAAAAA/////////////////////////gAAAAAAAAAAP/gAAAH/////wAAAAAAAAAAAAAAAAAB////////////////////////8AAAAAAAAAAA/+AAAAP/////gAAAAAAAAAAAAAAAAAP////////////////////////gAAAAAAAAAAH/4AAAA//////gAAAAAAAAAAAAAAAAA/////////////////////////AAAAAAAAAAAP/gAAAB//////AAAAAAAAAAAAAAAAAH////////////////////////8AAAAAAAAAAAf+AAAAD/////+AAAAAAAAAAAAAAAAAf////////////////////////4AAAAAAAAAAB/wAAAAH/////+AAAAAAAAAAAAAAAAB/////////////////////////gAAAAAAAAAAP/AAAAAP/////8AAAAAAAAAAAAAAAAD////////////////////////8AAAAAAAAAAAf8AAAAAf///////wAAAAAAAAAAAAAAf////////////////////////gAAAAAAAAAAB/gAAAAA////////AAAAAAAAAAAAAAB////////////////////////8AAAAAAAAAAAH+AAAAAB///////8AAAAAAAAAAAAAAH////////////////////////gAAAAAAAAAAAP4AAAAAD///////wAAAAAAAAAAAAAAP///////////////////////4AAAAAAAAAAAAfgAAAAAH///////AAAAAAAAAAAAAAA///////////////////////+AAAAAAAAAAAAD+AAAAAAP//////4AAAAAAAAAAAAAAD///////////////////////gAAAAAAAAAAAAHwAAAAAAf//////gAAAAAAAAAAAAAAP//////////////////////8AAAAAAAAAAAAAPAAAAAAB//////+AAAAAAAAAAAAAAA///////////////////////AAAAAAAAAAAAAAIAAAAAAB//////8AAAAAAAAAAAAAAD//////////////////////8AAAAAAAAAAAAAAAAAAAAAB//////wAAAAAAAAAAAAAAH//////////////////////gAAAAAAAAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAf/////////////////////wAAAAAAAAAAAAAAAAAAAAAAEP////8AAAAAAAAAAAAAAB/////////////////////wAAAAAAAAAAAAAAAQAAAAAAAAD////wAAAAAAAAAAAAAAD////////////////////4AAAAAAAAAAAAAAADwAAAAAAAAH////AAAAAAAAAAAAAAAP///////////////////8AAAAAAAAAAAAAAEA/gAAAAAAAAP///8AAAAAAAAAAAAAAA////////////////////AAAAAAAAAAAAAAAAH/AAAAAAAAA////wAAAAAAAAAAAAAAD///////////////////4AAAAAAAAAAAAAAAA/8AAAAAAAAB////AAAAAAAAAAAAAAAP///////////////////AAAAAAAAAAAAAAAAH/wAAAAAAAAH///8AAAAAAAAAAAAAAA///////////////////4AAAAAAAAAAAAAAA5//gAAAAAAAAP///wAAAAAAAAAAAAAAH///////////////////wAAAAAAAAAAAAAAD//+AAAAAAAAAD///AAAAAAAAAAAAAAAf///////////////////gAAAAAAAAAAAAAAP//8AAAAAAAAYH//8AAAAAAAAAAAAAAB///////////////////8AAAAAAAAAAAAAAA///wAAAAAAAAA9//wAAAAAAAAAAAAAAP//////////////////+AAAAAAAAAAAAAAAB///AAAAAAAAAED//AAAAAAAAAAAAAAA///////////////////4AAAAAAAAAAAAAAAD//8AAAAAAAAAAP/8AAAAAAAAAAAAAAD///////////////////AAAAAAAAAAAAAAAAH//4AAAAAAAAAAf/wAAAAAAAAAAAAAAP//////////////////8AAAAAAAAAAAAAAAAf//AAAAAAAAAAB//AAAAAAAAAAAAAAA///////////////////gAAAAAAAAAAAAAAAB//8AAAAAAAAAAH/8AAAAAAAAAAAAAAH//////////////////8AAAAAAAAAAAAAAAAD//gAAAAAAAAAAf/wAAAAAAAAAAAAAAf//////////////////wAAAAAAAAAAAAAAAAP/+AAAAAAAAAAB//AAAAAAAAAAAAAAB//////////////////+AAAAAAAAAAAAAAAAA//4AAAAAAAAAAD/8AAAAAAAAAAAAAAH//////////////////wAAAAAAAAAAAAAAAAD//gAAAAAAAAAAD/wAAAAAAAAAAAAAAf/////////////////+AAAAAAAAAAAAAAAAAP/+AAAAAAAAAAAH/AAAAAAAAAAAAAAB//////////////////4AAAAAAAPgAAAAAAAB//4AAAAAAAAAAAA8AAAAAAAAAAAAAAP//////////////////AAAAAAEAfAAAAAAAAH//gAAAAAAAAAAADwAAAAAAAAAAAAAA//////////////////4AAAAADwAcAAAAAAAAP/+AAAAAAAAAAAAHAAAAAAAAAAAAAAD//////////////////gAAAAA+AAQAAAAAAAAf/4AAAAAAAAAAAAcAAAAAAAAAAAAAAf/////////////////8AAAAAH9AAAAAAAAAAB//gAAAAAAAAAAABwAAAAAAAAAAAAAB//////////////////wAAAAA/+AAAAAAAAAAP/+AAAAAAAAAAAADAAAAAAAAAAAAAAP/////////////////+AAAAAH/4AAAAAAAAAA//4AAAAAAAAAAAAMAAAAAAAAAAAAAA//////////////////4AAAAA//AAAAAAAAAAD//gAAAAAAAAAAAAwAAAAAAAAAAAAAD//////////////////AAAAADP8AAAAAAAAAAf/8AAAAAAAAAAAABAAAAAAAAAAAAAAf/////////////////8AAAAAA/gAAAAAAAAAB//wAAAAAAAAAAAAEAAAAAAAAAAAAAD//////////////////wAAAAAB+AAAAAAAAAAH//AAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////////AAAAAADwAAAAAAAAAAf/8AAAAAAAAAAAAAAAAAAAAAAAAAAB//////////////////8AAAAAAAAAAAAAAAAAB//wAAAAAAAAAAAAAAAAAAAAAAAAAAH//////////////////4AAAAAAAAAAAAAAAAAH//AAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////////gAAAAAAAAAAAAAAAAAf4cAAAAAAAAAAAAAAAAAAAAAAAAAAD//////////////////+AAAAAAAAAAAAAAAAAA/gAAAAAAAAAAAAAAAAAAAAAAAAAAAP7/////////////////4AABwAAAAAAAAAAAAAN+AAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////wAAPAAAAAAAAAAAAAAXwAAAAAAAAAAAAAAAAAAAAAAAAAAAD7//////////////////gAA4AAAAAAAAAAAAAAPAAAAAAAAAAAAAAAAAAAAAAAAAAAAPv//////////////////AADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8///////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD3//////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMf//////////////////wAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAf//////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAB//////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAGH/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAB/////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAP////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA/////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAO8AAAAAAAAAAAAAAD////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAADzwAAAAAAAAAAAAAAP////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAx8AAP/PAAAAAAAAAAAAAAB/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAHv8AD/48AAAAAAAAAAAAAAH////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAA//5///jwAAAAAAAAAAAAAAf////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAD/////8HAAAAAAAAAAAAAAA////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAP/////gAAAAAAAAAAAAAAAD////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAB/////+AAAAAAAAAAAAAAAAP////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAD/////wAAAAAAAAAAAAAAAA////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAP/////AAAAAAAAAAAAAAAAD////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAf////8AAAAAAAAAAAAAAAAP////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAA/////wAAAAAAAAAAAAAAAA///////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///+AAAAAAAAAAAAAAAAD//////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///4AAAAAAAAAAAAAAAAP//////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///gAAAAAAAAAAAAAAAB//////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//+AAAAAAAAAAAAAAAAH//////////////wAAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAf//8AAAAAAAAAAAAAAAAf//////////////AAAAAAAAAAAAAAAAAAAAAAA/eAAAAAAA///wAAAAAAAAAAAAAAAD//+A//////////4AAAAAAAAAAAAAAAAAAAAAAP/4AAAAAAA///AAAAAAAAAAAAAAAAPf/gA//////////gAAAAAAAAAAAAAAAAAAAAAD//gAAAAAAB//+AAAAAAAAAAAAAAAAgB4AB/////////8AAAAAAAAAAAAAAAABwDgAAf/+AEAAAAAAP/4AAAAAAAAAAAAAAAAAAAAD/////////wAAAAAAAAAAAAAAAAHgPgAD//8AwAAAAAAf/gAAAAAAAAAAAAAAAAAAAAH/////////AAAAAAAAAAAAAAAAA/z/AD///wHgAAAAAA/8AAAAAAAAAAAAAAAAAAAAAP////////4AAAAAAAAAAAH/8AAP///P////j+AAAAAAB/gAAAAAAAAAAAAAAAAAAAAAf///////HAAAAAAAAAAAB//8AH////////+PwAQAAAAH+AAAAAAAAAAAAAAAAAAAAAD//////n4IAAAAAAAAAA////4D/////////5+AAgAAAAH4AAAAAAAAAAAAAAAAAAAAAP///4AAAAAAAAAAAAAAH////4///////////4AAAAAAABgAAAAAAAAAAAAAAAAAAAAA////AAAAAAAAAAAAAAB/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///4AAAAAAAAAAAAAP/////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///AAAAAAAAAAAAP///////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/+AAAAAAAAAAAAH///////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//gAAAAAAAAAAAB////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/8AAAAAAAAAAAAf///////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/wAAAAAAAAAAAH////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+AAAAAAAAAAAB////////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP4AAAAAAAAAAAP////////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfAAAAAAAAAAAB/////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAP////////////////////+AAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAH/////////////////////wAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAA//////////////////////gAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAD4AAAAAAAAAH///////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/gAAAAAAAAB///////////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAAAAAAAAf///////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf8AAAAAAAAD////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/4AAAAAAAA/////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/wAAAAAAAH/////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//AAAAAAAA/////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//AAAAAAAD/////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/+AAACAAA//////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//8AAAcAAH/////////////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH//8B/vwAA//////////////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//////AAP//////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD////////j//////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////4IAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////////////////BgAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH///////////////////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////////////////////////////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH//////////////////////////////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////////////////8AAAAAAAAAAAA',MK=400,MR=270,YR=76/9/6.25;
 const LAND='#43320a',SEA='#110c04',HALO='#0b0905',mp=$('mp'),mx=mp.getContext('2d');
-let landBits=null,mbg=null,mbgKey='';
-function landAt(c,r){if(!landBits){const b=atob(MAP.mask);landBits=new Uint8Array(MAP.C*MAP.R);for(let i=0;i<landBits.length;i++)landBits[i]=b.charCodeAt(i>>3)>>(7-(i&7))&1}return landBits[r*MAP.C+c]}
-const proj=(lat,lon)=>[(lon-MAP.lon0)/(MAP.lon1-MAP.lon0)*MAP.C,(MAP.lat1-lat)/(MAP.lat1-MAP.lat0)*MAP.R];
+let landBits=null;
+function maskBit(lon,lat){if(!landBits){const b=atob(MASK);landBits=new Uint8Array(MK*MR);for(let i=0;i<landBits.length;i++)landBits[i]=b.charCodeAt(i>>3)>>(7-(i&7))&1}
+  const i=Math.floor((lon+16)*12.5),j=Math.floor((50-lat)*16.875);return i<0||j<0||i>=MK||j>=MR?0:landBits[j*MK+i]}
 function gc(a,b,t){const r=x=>x*Math.PI/180,d=x=>x*180/Math.PI,v=(la,lo)=>[Math.cos(r(la))*Math.cos(r(lo)),Math.cos(r(la))*Math.sin(r(lo)),Math.sin(r(la))];
   const A=v(a.lat,a.lon),B=v(b.lat,b.lon),w=Math.acos(Math.min(1,Math.max(-1,A[0]*B[0]+A[1]*B[1]+A[2]*B[2]))),k=Math.sin(w)||1,
   p=A.map((x,i)=>Math.sin((1-t)*w)/k*x+Math.sin(t*w)/k*B[i]);return{lat:d(Math.asin(p[2])),lon:d(Math.atan2(p[1],p[0]))}}
 const PLANE=["...#...","..###..","..###..","#######",".#####.","..###..",".##.##."];
 function drawMap(){
-  const w=mp.clientWidth||340,d=dpr(),p=w/MAP.C,h=Math.ceil(MAP.R*p),k=w+'x'+d,r=p*.38;
-  if(mp.width!==Math.round(w*d)||mp.height!==Math.round(h*d)){mp.width=Math.round(w*d);mp.height=Math.round(h*d);mp.style.height=h+'px'}
-  if(mbgKey!==k){mbg=document.createElement('canvas');mbg.width=mp.width;mbg.height=mp.height;const b=mbg.getContext('2d');b.scale(d,d);
+  const g=geom(mp,100,76),cols=g.cols,rows=g.rows,p=g.p,r=g.r,O=CONFIG.origin,D=CONFIG.dest;
+  let kx=6.25,lonC=1.5,latC=42;
+  if(DASH){lonC=(O.lon+D.lon)/2;latC=(O.lat+D.lat)/2;const ls=Math.abs(O.lon-D.lon)||1,las=Math.abs(O.lat-D.lat)||1;
+    kx=Math.min(12.5,Math.max(4,Math.min((cols-36)/ls,(rows-32)/(las*YR))))}
+  const ky=kx*YR,pj=(lat,lon)=>[cols/2+(lon-lonC)*kx,rows/2-(lat-latC)*ky];
+  const bgc=cached(MBG,g,[kx.toFixed(3),lonC,latC].join(),b=>{
+    const land=new Uint8Array(cols*rows);
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)land[y*cols+x]=maskBit(lonC+(x+.5-cols/2)/kx,latC-(y+.5-rows/2)/ky);
     [[SEA,0],[LAND,1]].forEach(([col,v])=>{b.fillStyle=col;b.beginPath();
-      for(let y=0;y<MAP.R;y++)for(let x=0;x<MAP.C;x++)if(landAt(x,y)===v){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill()});mbgKey=k}
-  mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,mp.width,mp.height);mx.drawImage(mbg,0,0);mx.setTransform(d,0,0,d,0,0);
+      for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(land[y*cols+x]===v){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill()})});
+  blit(mx,mp,bgc,g);
   const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
   const ft=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),inFlight=now>dep&&now<arr;
-  const O=CONFIG.origin,D=CONFIG.dest,out=[];
+  const out=[];
   let tf=ft,pos=null,live=false;
   if(fresh){pos={lat:radar.lat,lon:radar.lon};live=true;
     const tot=hav(O.lat,O.lon,D.lat,D.lon);tf=Math.min(1,Math.max(0,1-hav(pos.lat,pos.lon,D.lat,D.lon)/tot))}
   else if(inFlight)pos=gc(O,D,ft);
   // rotta: celle uniche lungo il cerchio massimo; il tratto percorso e pieno, il resto e tratteggiato
   const seen=new Set();let i=0;
-  for(let n=0;n<=400;n++){const t=n/400,q=gc(O,D,t),pq=proj(q.lat,q.lon),c=Math.floor(pq[0]),r2=Math.floor(pq[1]),kk=c+','+r2;
-    if(c<0||r2<0||c>=MAP.C||r2>=MAP.R||seen.has(kk))continue;seen.add(kk);i++;
+  for(let n=0;n<=400;n++){const t=n/400,q=gc(O,D,t),pq=pj(q.lat,q.lon),c=Math.floor(pq[0]),r2=Math.floor(pq[1]),kk=c+','+r2;
+    if(c<0||r2<0||c>=cols||r2>=rows||seen.has(kk))continue;seen.add(kk);i++;
     if(t<=tf)out.push([c,r2,ON]);else if(i%2===0)out.push([c,r2,DIM])}
-  const ap=(P,Q,label)=>{const pq=proj(P.lat,P.lon),qq=proj(Q.lat,Q.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
+  const ap=(P,Q,label)=>{const pq=pj(P.lat,P.lon),qq=pj(Q.lat,Q.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
     for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)out.push([c+x,r2+y,ON]);
     // etichetta dal lato opposto alla rotta, con fondo scuro per leggerla sopra la terra
-    const wl=width(label,1),lx=Math.max(1,Math.min(MAP.C-wl-1,c-Math.round(wl/2))),ly=qq[1]>pq[1]?r2-11:r2+5;
+    const wl=width(label,1),lx=Math.max(1,Math.min(cols-wl-1,c-Math.round(wl/2))),ly=qq[1]>pq[1]?r2-11:r2+5;
     for(let y=-1;y<=7;y++)for(let x=-1;x<=wl;x++)out.push([lx+x,ly+y,HALO]);
     text(out,label,lx,ly,1,ON)};
   ap(O,D,CONFIG.from);ap(D,O,CONFIG.to);
   let status='IN ATTESA';
-  if(pos){const pq=proj(pos.lat,pos.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
+  if(pos){const pq=pj(pos.lat,pos.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
     let hd=live&&radar.hdg?radar.hdg:null;
-    if(hd==null){const q=gc(O,D,Math.min(1,ft+.01)),p2=proj(q.lat,q.lon);hd=Math.atan2(p2[0]-pq[0],-(p2[1]-pq[1]))*180/Math.PI}
+    if(hd==null){const q=gc(O,D,Math.min(1,ft+.01)),p2=pj(q.lat,q.lon);hd=Math.atan2(p2[0]-pq[0],-(p2[1]-pq[1]))*180/Math.PI}
     const th=hd*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th),col=live?GRN:ON,cells=new Set();
     for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++)if(x*x+y*y<=18)out.push([c+x,r2+y,HALO]);
     PLANE.forEach((row,yy)=>[...row].forEach((ch,xx)=>{if(ch!=='#')return;
@@ -303,9 +326,9 @@ function drawMap(){
       if(!cells.has(kk)){cells.add(kk);out.push([c+rx,r2+ry,col])}}));
     status=live?'POS. LIVE':'POS. STIMATA'}
   else if(now>=arr)status='ATTERRATO';
-  for(let y=MAP.R-10;y<MAP.R;y++)for(let x=0;x<width(status,1)+3;x++)out.push([x,y,HALO]);
-  text(out,status,2,MAP.R-9,1,live?GRN:DIM);
-  const groups={};out.forEach(([x,y,c])=>{if(x>=0&&y>=0&&x<MAP.C&&y<MAP.R)(groups[c]??=[]).push([x,y])});
+  for(let y=rows-10;y<rows;y++)for(let x=0;x<width(status,1)+3;x++)out.push([x,y,HALO]);
+  text(out,status,2,rows-9,1,live?GRN:DIM);
+  const groups={};out.forEach(([x,y,c])=>{if(x>=0&&y>=0&&x<cols&&y<rows)(groups[c]??=[]).push([x,y])});
   for(const c of [HALO,...Object.keys(groups).filter(k=>k!==HALO)]){if(!groups[c])continue;mx.fillStyle=c;mx.shadowColor=c===HALO?'transparent':c+'88';mx.shadowBlur=p*.8;mx.beginPath();
     groups[c].forEach(([x,y])=>{mx.moveTo((x+.5)*p+r,(y+.5)*p);mx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});mx.fill()}
   mx.shadowBlur=0;
@@ -316,7 +339,6 @@ function drawMap(){
 // adsbdb.com (compagnia, tipo e matricola), aviationweather.gov (METAR). Se una fonte non risponde resta "--".
 const info={airline:'',type:'',reg:'',metar:{},acFor:''};
 const inf=$('inf'),ix=inf.getContext('2d'),IR=124;
-let ibg=null,ibgKey='';
 const getJ=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
 async function loadRoute(){try{
   const ck='fl:route:'+CONFIG.callsign;let c=null;try{c=JSON.parse(localStorage.getItem(ck)||'null')}catch(e){}
@@ -330,14 +352,9 @@ async function loadMetar(){try{
   const ids=[CONFIG.fromIcao,CONFIG.toIcao].join(','),j=await getJ('https://aviationweather.gov/api/data/metar?format=json&ids='+ids);
   (Array.isArray(j)?j:[]).forEach(m=>{info.metar[m.icaoId]=m});draw()}catch(e){}}
 const hm=min=>Math.floor(min/60)+'H'+String(Math.round(min%60)).padStart(2,'0');
-const dq=matchMedia('(min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20)');
 function drawInfo(){
-  const dash=dq.matches,IC=dash?216:100,IRr=dash?70:124;
-  const w=inf.clientWidth||340,d=dpr(),p=w/IC,h=Math.ceil(IRr*p),k=w+'x'+d+dash,r=p*.38;
-  if(inf.width!==Math.round(w*d)||inf.height!==Math.round(h*d)){inf.width=Math.round(w*d);inf.height=Math.round(h*d);inf.style.height=h+'px'}
-  if(ibgKey!==k){ibg=document.createElement('canvas');ibg.width=inf.width;ibg.height=inf.height;const b=ibg.getContext('2d');b.scale(d,d);b.fillStyle=OFF;b.beginPath();
-    for(let y=0;y<IRr;y++)for(let x=0;x<IC;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill();ibgKey=k}
-  ix.setTransform(1,0,0,1,0,0);ix.clearRect(0,0,inf.width,inf.height);ix.drawImage(ibg,0,0);ix.setTransform(d,0,0,d,0,0);
+  const dash=DASH,IC=dash?216:100,IRr=dash?70:124,g=geom(inf,IC,IRr),p=g.p,r=g.r;
+  blit(ix,inf,cached(IBG,g,'',offDots(g)),g);
   const now=Date.now(),fresh=!!radar&&now-radarAt<600000,o=[],T=(s,x,y,c)=>text(o,s,x,y,1,c||ON),cut=(s,n)=>clean(s||'').slice(0,n)||'--';
   T('DETTAGLI VOLO',0,0,DIM);
   const vr=fresh&&radar.vrate!=null?(radar.vrate>1?'SALITA':radar.vrate<-1?'DISCESA':'LIVELLO'):'--';
