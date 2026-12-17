@@ -3,57 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0905">
 <title>Tabellone volo</title>
-<meta name="claude:search" content="Tabellone di partenza in stile display a matrice di punti ambra su nero, come i vecchi tabelloni aeroportuali. Mostra il prossimo volo trovato nel calendario Google: numero volo, tratta, orari, conto alla rovescia, gate e ritardo inseriti a mano. Si apre dal telefono.">
 <style>
-:root{--bg:#0b0905;--panel:#120e07;--on:#ffb000;--off:#2a1d05;--ink:#ffcf66;--dim:#8a6a2a;--line:#2c2208}
+:root{--bg:#0b0905;--panel:#110d06;--on:#ffb000;--dim:#8a6a2a;--line:#2c2208}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-monospace,Menlo,Consolas,monospace}
-body{padding:max(14px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+html,body{margin:0;background:var(--bg);color:var(--on);font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
+body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));margin:0 auto;max-width:560px}
+#wrap{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#left{min-width:0}
+@media (min-width:600px){body{max-width:660px}}
+@media (min-width:720px) and (max-aspect-ratio:23/20){
+  body{max-width:1040px}
+  #wrap{--bw:min(400px,max(340px,calc((100dvh - 90px)*.674)));grid-template-columns:var(--bw) minmax(0,1fr);gap:24px;align-items:start}
+}
+@media (min-width:960px) and (max-aspect-ratio:23/20){#wrap{--bw:min(520px,max(340px,calc((100dvh - 90px)*.674)))}}
+@media (max-width:380px){body{font-size:13px}#board{padding:10px}.ctl{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
+@media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin:0 auto}}
+@media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+@media (max-width:360px){.ctl{padding:14px 10px}button,input{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.dots{background-image:radial-gradient(circle,#2a1d05 1.1px,transparent 1.6px);background-size:6px 6px}
+#board{background-color:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+canvas{display:block}
+#cv{width:100%}
+.meta{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px;margin:10px 2px 0}
+.meta a{color:var(--dim)}
+.ctl{margin-top:0;border:1px solid var(--line);border-radius:14px;padding:16px 14px 14px;background-color:var(--panel)}
+.ttl{margin-bottom:16px}
+.grp{margin-bottom:16px}
+.lbl{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{flex:1 1 auto}
+button,input{font:inherit;color:var(--on);background-color:#1a1308;border:1px solid #3a2c0c;border-radius:10px;min-height:46px;padding:0 12px;cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;min-width:46px}
+button[aria-pressed="true"]{border-color:var(--on);box-shadow:0 0 0 1px var(--on) inset}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+input{width:104px;text-transform:uppercase;text-align:center;letter-spacing:.2em;font-size:18px;cursor:text}
+.note{color:var(--dim);font-size:12px;margin:6px 0 0}
 </style>
 </head>
 <body>
-<style>
-#board{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:block;width:100%}
-canvas{display:block;width:100%}
-.meta{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px;margin:8px 2px 0}
-</style>
-<div id="board"><canvas id="cv" aria-label="Tabellone del volo" role="img"></canvas></div>
-<div class="meta"><span id="sync">Calendario: in attesa</span><a id="trk" href="#" style="color:var(--dim)" target="_blank" rel="noopener">Stato live</a></div>
+<div id="wrap">
+<div id="left">
+<div id="board" class="dots"><canvas id="cv" role="img" aria-label="Tabellone del volo"></canvas></div>
+<div class="meta"><span id="sync">Radar: in attesa</span><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a></div>
+</div>
 
-<style>
-.ctl{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--panel)}
-.ctl h2{margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
-.row{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.row label{flex:0 0 74px;color:var(--dim)}
-button,input{font:inherit;color:var(--ink);background:#1b1409;border:1px solid #3a2c0c;border-radius:10px;min-height:44px;padding:0 14px}
-button{cursor:pointer;min-width:44px}
-button[aria-pressed="true"]{background:var(--on);color:#1a1100;border-color:var(--on);font-weight:700}
-input{width:96px;text-transform:uppercase;text-align:center}
-.val{min-width:70px;text-align:center}
-.note{color:var(--dim);font-size:12px;margin:4px 0 0}
-</style>
-<div class="ctl">
-  <h2>Aggiornamenti a mano</h2>
-  <div class="row"><label for="gate">Gate</label><input id="gate" maxlength="4" inputmode="text" autocomplete="off" placeholder="--"></div>
-  <div class="row"><label>Ritardo</label>
-    <button id="dm" aria-label="Meno 15 minuti">-15</button>
-    <span class="val" id="dv">0 min</span>
-    <button id="dp" aria-label="Più 15 minuti">+15</button>
-    <button id="d0">Azzera</button></div>
-  <div class="row"><label>Stato</label>
-    <button id="s0" aria-pressed="true">Normale</button>
-    <button id="s1" aria-pressed="false">Imbarco</button>
-    <button id="s2" aria-pressed="false">Gate chiuso</button></div>
-  <p class="note">Posizione, quota e velocità vengono dal radar gratuito OpenSky e compaiono solo quando l'aereo è in volo e ricevuto. Gate e ritardo non li fornisce nessuna API gratuita: li inserisci tu, oppure apri "Stato live". Il volo si cambia nel blocco CONFIG all'inizio dello script.</p>
+<div class="ctl dots">
+  <div class="ttl"><canvas data-dot="AGGIORNA A MANO" data-c="dim" data-p="2.4"></canvas></div>
+  <div class="grp"><div class="lbl"><canvas data-dot="GATE" data-c="dim" data-p="2.2"></canvas></div>
+    <input id="gate" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="--" aria-label="Gate"></div>
+  <div class="grp"><div class="lbl"><canvas data-dot="RITARDO" data-c="dim" data-p="2.2"></canvas><span id="dv" role="status"></span></div>
+    <div class="btns"><button id="dm" aria-label="Meno 15 minuti"><canvas data-dot="-15" data-p="2.2"></canvas></button>
+    <button id="dp" aria-label="Più 15 minuti"><canvas data-dot="+15" data-p="2.2"></canvas></button>
+    <button id="d0" aria-label="Azzera il ritardo"><canvas data-dot="0" data-p="2.2"></canvas></button></div></div>
+  <div class="grp"><div class="lbl"><canvas data-dot="STATO" data-c="dim" data-p="2.2"></canvas></div>
+    <div class="btns"><button id="s0" aria-pressed="true"><canvas data-dot="NORMALE" data-p="2"></canvas></button>
+    <button id="s1" aria-pressed="false"><canvas data-dot="IMBARCO" data-p="2"></canvas></button>
+    <button id="s2" aria-pressed="false"><canvas data-dot="CHIUSO" data-p="2"></canvas></button></div></div>
+  <p class="note">Posizione, quota e velocità arrivano dal radar gratuito OpenSky, solo quando l'aereo è in volo e ricevuto. Gate e ritardo non li fornisce nessuna API gratuita: inseriscili qui oppure apri "Stato live". Il volo si cambia nel blocco CONFIG all'inizio dello script.</p>
+</div>
 </div>
 
 <script>
-// font 5x7, una colonna per byte (bit0 = riga alta)
-const F={'0':'3E5149453E','1':'00427F4000','2':'4261514946','3':'2141454B31','4':'1814127F10','5':'2745454539','6':'3C4A494930','7':'0171090503','8':'3649494936','9':'064949291E',
-A:'7E1111117E',B:'7F49494936',C:'3E41414122',D:'7F4141413E',E:'7F49494941',F:'7F09090901',G:'3E4149497A',H:'7F0808087F',I:'00417F4100',J:'2040413F01',K:'7F08142241',L:'7F40404040',M:'7F020C027F',N:'7F0408107F',O:'3E4141413E',P:'7F09090906',Q:'3E4151215E',R:'7F09192946',S:'4649494931',T:'01017F0101',U:'3F4040403F',V:'1F2040201F',W:'3F4038403F',X:'6314081463',Y:'0708700807',Z:'6151494543',
-':':'0036360000','-':'0808080808','/':'2010080402','.':'0060600000','+':'08083E0808','>':'4122140800','?':'0201510906','!':'00005F0000'};
 // ====== CONFIGURAZIONE: modifica solo questo blocco per un altro volo ======
 const CONFIG={
   num:'FR7283',            // numero volo mostrato
@@ -67,71 +80,122 @@ const CONFIG={
   box:{lamin:37,lomin:-6,lamax:46.5,lomax:8.5} // corridoio da interrogare
 };
 // ===========================================================================
-const cv=document.getElementById('cv'),cx=cv.getContext('2d'),COLS=16,LINES=15;
+// font 5x7, una colonna per byte (bit0 = riga alta)
+const F={'0':'3E5149453E','1':'00427F4000','2':'4261514946','3':'2141454B31','4':'1814127F10','5':'2745454539','6':'3C4A494930','7':'0171090503','8':'3649494936','9':'064949291E',
+A:'7E1111117E',B:'7F49494936',C:'3E41414122',D:'7F4141413E',E:'7F49494941',F:'7F09090901',G:'3E4149497A',H:'7F0808087F',I:'00417F4100',J:'2040413F01',K:'7F08142241',L:'7F40404040',M:'7F020C027F',N:'7F0408107F',O:'3E4141413E',P:'7F09090906',Q:'3E4151215E',R:'7F09192946',S:'4649494931',T:'01017F0101',U:'3F4040403F',V:'1F2040201F',W:'3F4038403F',X:'6314081463',Y:'0708700807',Z:'6151494543',
+':':'0036360000','-':'0808080808','/':'2010080402','.':'0060600000','+':'08083E0808','>':'4122140800','?':'0201510906','!':'00005F0000'};
+const ON='#ffb000',DIM='#8a6a2a',RED='#ff5a3c',GRN='#7dff6a',OFF='#2a1d05',SEP='#5a430f';
 const $=id=>document.getElementById(id);
 const clean=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
-let ev={id:CONFIG.num+CONFIG.dep,num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz},
-    st={gate:'',delay:0,stat:0},fetched=0,radar=null,radarAt=0,radarErr='';
+const cv=$('cv'),cx=cv.getContext('2d'),mq=matchMedia('(min-width:640px) and (min-aspect-ratio:23/20)');
+let GW=120,ROWS=164,LAY='tall';
+function setLay(){LAY=mq.matches?'wide':'tall';GW=LAY==='wide'?216:120;ROWS=LAY==='wide'?124:164}
+const dpr=()=>Math.min(devicePixelRatio||1,3);
+const ev={id:CONFIG.num+CONFIG.dep,num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz};
+let st={gate:'',delay:0,stat:0},radar=null,radarAt=0,radarErr='',bg=null,bgKey='';
 const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,p=r(c-a),q=r(d-b),h=Math.sin(p/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(q/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
-
-function key(){return 'fl:'+(ev?ev.id:'x')}
+const fmt=(ms,tz)=>new Intl.DateTimeFormat('it-IT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz}).format(new Date(ms));
+const key=()=>'fl:'+ev.id;
 function readSaved(){try{const s=JSON.parse(localStorage.getItem(key())||'null');if(s)st=Object.assign({gate:'',delay:0,stat:0},s)}catch(e){}}
 function save(){try{localStorage.setItem(key(),JSON.stringify(st))}catch(e){}}
 
-function fmt(ms,tz){return new Intl.DateTimeFormat('it-IT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz}).format(new Date(ms))}
-
-function sync(){
-  $('sync').textContent=radarAt?'Radar '+fmt(radarAt)+(radar?' • in volo':' • non visibile'):(radarErr||'Radar: in attesa');
-  const a=$('trk');a.href='https://www.flightradar24.com/data/flights/'+encodeURIComponent(ev.num.toLowerCase());
+// ---- testo a punti: aggiunge celle accese a "out" ----
+function text(out,str,c0,r0,s,color){
+  [...clean(str)].forEach((ch,i)=>{const g=F[ch];if(!g)return;
+    for(let c=0;c<5;c++){const b=parseInt(g.substr(c*2,2),16);
+      for(let r=0;r<7;r++)if(b>>r&1)for(let dx=0;dx<s;dx++)for(let dy=0;dy<s;dy++)out.push([c0+i*6*s+c*s+dx,r0+r*s+dy,color])}})
 }
+const width=(str,s)=>str.length*6*s-s;
 
-function lines(){
-  const L=new Array(LINES).fill('');
-  if(!ev){L[1]='NESSUN VOLO';L[2]='IN CALENDARIO';return L}
-  const dMs=st.delay*60000,dep=ev.dep+dMs,now=Date.now();
-  const pad=(s,n)=>(s+' '.repeat(n)).slice(0,n);
-  L[0]='VOLO '+ev.num;
-  L[1]=(ev.from+' > '+ev.to).slice(0,COLS);
-  L[3]=pad('PARTENZA',9)+fmt(ev.dep,ev.tz);
-  L[4]=pad('ARRIVO',9)+fmt(ev.arr,'Europe/Madrid');
-  L[5]=pad('GATE',9)+(st.gate?clean(st.gate):'--');
-  L[7]=st.stat===2?'GATE CHIUSO':st.stat===1?'IMBARCO':st.delay>0?'RITARDO +'+st.delay+' MIN':'IN ORARIO';
-  if(st.delay>0)L[8]=pad('NUOVA PART',11)+fmt(dep,ev.tz);
-  let s=Math.round((dep-now)/1000);
-  if(now>=ev.arr+dMs)L[10]='ATTERRATO';
-  else if(s<=0)L[10]='IN VOLO';
-  else{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60,z=n=>String(n).padStart(2,'0');
-    L[10]=h>=100?'T-'+Math.floor(h/24)+'G '+z(h%24)+'H':'T-'+z(h)+':'+z(m)+':'+z(sec)}
-  if(radar&&now-radarAt<600000){
-    L[12]=pad('QUOTA',7)+(radar.onGround?'A TERRA':'FL'+String(Math.round(radar.alt/0.3048/100)).padStart(3,'0'));
-    L[13]=pad('VEL',7)+Math.round(radar.speed*3.6)+' KMH';
-    L[14]=pad('DIST',7)+Math.round(hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon))+' KM';
-  }else L[12]='RADAR --';
-  return L;
+const hsep=(o,r,c0,c1)=>{for(let x=c0;x<c1;x+=2)o.push([x,r,SEP])};
+const vsep=(o,c,r0,r1)=>{for(let y=r0;y<r1;y+=2)o.push([c,y,SEP])};
+const bar=(o,r,w,f)=>{const n=Math.round(f*w);for(let x=0;x<w;x++)for(let y=r;y<r+2;y++)o.push([x,y,x<n?ON:SEP])};
+function model(){
+  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
+  let sTxt='IN ORARIO',sCol=ON;
+  if(st.stat===2){sTxt='GATE CHIUSO';sCol=RED}
+  else if(st.stat===1){sTxt='IMBARCO';sCol=GRN}
+  else if(st.delay>0){sTxt='RITARDO +'+(st.delay<100?st.delay+'M':(st.delay/60).toFixed(1)+'H');sCol=RED}
+  let s=Math.round((dep-now)/1000),cd,lab='PARTENZA TRA';
+  if(now>=arr){cd='ATTERRATO';lab='STATO'}
+  else if(s<=0){cd='IN VOLO';lab='STATO'}
+  else{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=n=>String(n).padStart(2,'0');
+    cd=h>=100?Math.floor(h/24)+'G '+z(h%24)+'H':'T-'+z(h)+':'+z(m)+':'+z(s%60)}
+  let f=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),v=['--','--','--'];
+  if(fresh){const tot=hav(CONFIG.origin.lat,CONFIG.origin.lon,CONFIG.dest.lat,CONFIG.dest.lon),dist=hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon);
+    f=Math.min(1,Math.max(0,1-dist/tot));
+    v=[radar.onGround?'0':String(Math.round(radar.alt/0.3048/100)).padStart(3,'0'),String(Math.round(radar.speed*3.6)),String(Math.round(dist))]}
+  return{fresh,dep,sTxt,sCol,cd,lab,f,v,rs:fresh?'RADAR LIVE':'RADAR OFF'};
 }
+function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.fresh?GRN:DIM);
+  text(o,ev.num,0,10,3,ON);text(o,ev.from+' > '+ev.to,0,34,2,ON);hsep(o,52,0,LAY==='wide'?124:GW);
+  text(o,'PARTENZA',0,56,1,DIM);const ac=LAY==='wide'?66:61;text(o,'ARRIVO',ac,56,1,DIM);
+  text(o,fmt(ev.dep,ev.tz),0,66,2,ON);text(o,fmt(ev.arr,CONFIG.arrTz),ac,66,2,ON);hsep(o,84,0,LAY==='wide'?124:GW)}
+function tall(o,m){
+  head(o,m);
+  text(o,'GATE',0,88,1,DIM);text(o,'STATO',52,88,1,DIM);
+  text(o,st.gate||'--',0,98,2,ON);text(o,m.sTxt,52,98,1,m.sCol);
+  if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),52,108,1,ON);
+  hsep(o,116,0,GW);
+  text(o,m.lab,0,120,1,DIM);text(o,m.cd,0,130,m.cd.length>10?1:2,ON);
+  bar(o,148,GW,m.f);
+  [['FL',0],['KM/H',42],['KM',84]].forEach(([l,c],i)=>{
+    text(o,l,c,153,1,DIM);text(o,m.v[i],c,162,width(m.v[i],2)<=38?2:1,ON)});
+}
+function wide(o,m){
+  head(o,m);
+  text(o,m.lab,0,88,1,DIM);text(o,m.cd,0,98,m.cd.length>10?1:2,ON);
+  vsep(o,128,10,112);
+  text(o,'GATE',134,10,1,DIM);text(o,st.gate||'--',134,20,3,ON);
+  text(o,'STATO',134,46,1,DIM);text(o,m.sTxt,134,56,1,m.sCol);
+  if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),134,66,1,ON);
+  hsep(o,76,134,GW);
+  [['FL',134,80],['KM/H',178,80],['KM',134,106]].forEach(([l,c,r],i)=>{
+    text(o,l,c,r,1,DIM);text(o,m.v[i],c,r+9,width(m.v[i],2)<=36||i===2?2:1,ON)});
+  bar(o,130,GW,m.f);
+}
+function scene(){const o=[],m=model();LAY==='wide'?wide(o,m):tall(o,m);return o}
 
 function draw(){
-  const w=cv.clientWidth||340,dpr=Math.min(devicePixelRatio||1,3);
-  const gridW=COLS*6-1,p=w/gridW,rowsN=LINES*9-2,h=Math.ceil(rowsN*p);
-  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cv.style.height=h+'px'}
-  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,w,h);
-  const r=p*.4,L=lines(),on=[];
-  cx.fillStyle='#2a1d05';cx.beginPath();
-  for(let y=0;y<rowsN;y++)for(let x=0;x<gridW;x++){cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}
-  cx.fill();
-  L.forEach((txt,li)=>{[...clean(txt).slice(0,COLS)].forEach((ch,ci)=>{
-    const g=F[ch];if(!g)return;
-    for(let c=0;c<5;c++){const b=parseInt(g.substr(c*2,2),16);
-      for(let rr=0;rr<7;rr++)if(b>>rr&1)on.push([ci*6+c,li*9+rr])}})});
-  cx.fillStyle='#ffb000';cx.shadowColor='rgba(255,176,0,.55)';cx.shadowBlur=p*.9;cx.beginPath();
-  on.forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});
-  cx.fill();cx.shadowBlur=0;
-  cv.setAttribute('aria-label',L.filter(Boolean).join(', '));
+  setLay();
+  const w=cv.clientWidth||340,d=dpr(),p=w/GW,h=Math.ceil((ROWS+14)*p);
+  const k=w+'x'+d+LAY;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.height=h+'px'}
+  if(bgKey!==k){bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height;
+    const b=bg.getContext('2d');b.scale(d,d);b.fillStyle=OFF;b.beginPath();
+    const r=p*.38;for(let y=0;y<ROWS+14;y++)for(let x=0;x<GW;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}
+    b.fill();bgKey=k}
+  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(bg,0,0);
+  cx.setTransform(d,0,0,d,0,0);
+  const groups={};scene().forEach(([x,y,c])=>(groups[c]??=[]).push([x,y]));
+  const r=p*.38;
+  for(const c in groups){cx.fillStyle=c;cx.shadowColor=c==SEP?'transparent':c+'88';cx.shadowBlur=p*.8;cx.beginPath();
+    groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
+  cx.shadowBlur=0;
+  cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(st.gate||'non assegnato'));
 }
 
+// ---- etichette a punti per i comandi ----
+function dotLabel(c,str,color,pitch){
+  const t=clean(str),p=pitch||2.6,d=dpr(),cw=Math.max(1,t.length*6-1),w=cw*p,h=7*p;
+  c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.width=w+'px';c.style.height=h+'px';
+  const x=c.getContext('2d');x.scale(d,d);const r=p*.4,out=[];text(out,t,0,0,1,color);
+  x.fillStyle=OFF;x.beginPath();for(let j=0;j<7;j++)for(let i=0;i<cw;i++){x.moveTo((i+.5)*p+r,(j+.5)*p);x.arc((i+.5)*p,(j+.5)*p,r,0,6.2832)}x.fill();
+  x.fillStyle=color;x.shadowColor=color+'88';x.shadowBlur=p*.6;x.beginPath();
+  out.forEach(([i,j])=>{x.moveTo((i+.5)*p+r,(j+.5)*p);x.arc((i+.5)*p,(j+.5)*p,r,0,6.2832)});x.fill();
+}
+function labels(){
+  document.querySelectorAll('canvas[data-dot]').forEach(c=>{
+    const b=c.closest('button'),active=b&&b.getAttribute('aria-pressed')==='true';
+    const col=c.dataset.c==='dim'?DIM:(b&&b.hasAttribute('aria-pressed')&&!active?DIM:ON);
+    dotLabel(c,c.dataset.dot,col,c.dataset.p?+c.dataset.p:2.2)});
+  const dv=$('dv');dv.textContent='';const c=document.createElement('canvas');dv.appendChild(c);
+  dotLabel(c,'+'+st.delay+'M',st.delay?RED:DIM,2.2);
+}
 function ui(){
-  $('gate').value=st.gate;$('dv').textContent=st.delay+' min';
+  $('gate').value=st.gate;
   [0,1,2].forEach(i=>$('s'+i).setAttribute('aria-pressed',String(st.stat===i)));
+  labels();
 }
 function upd(){save();ui();draw()}
 $('gate').addEventListener('input',e=>{st.gate=e.target.value.toUpperCase().slice(0,4);save();draw()});
@@ -139,10 +203,13 @@ $('dm').onclick=()=>{st.delay=Math.max(0,st.delay-15);upd()};
 $('dp').onclick=()=>{st.delay=Math.min(600,st.delay+15);upd()};
 $('d0').onclick=()=>{st.delay=0;upd()};
 [0,1,2].forEach(i=>$('s'+i).onclick=()=>{st.stat=i;upd()});
-addEventListener('resize',draw);
+addEventListener('resize',draw);try{new ResizeObserver(()=>draw()).observe($('board'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
 setInterval(draw,1000);
-ui();sync();draw();
 
+function sync(){
+  $('sync').textContent=radarAt?'Radar '+fmt(radarAt)+(radar?' · in volo':' · non visibile'):(radarErr||'Radar: in attesa');
+  $('trk').href='https://www.flightradar24.com/data/flights/'+encodeURIComponent(ev.num.toLowerCase());
+}
 // Radar: OpenSky (gratuito, senza chiave). Limite anonimo ~400 crediti/giorno,
 // quindi interroga solo da 1 h prima della partenza a 1 h dopo l'arrivo, ogni 2 minuti.
 async function poll(){
