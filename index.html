@@ -22,12 +22,14 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 }
 @media (min-width:960px) and (max-aspect-ratio:23/20){#wrap{--bw:min(520px,max(340px,calc((100dvh - 90px)*.674)))}}
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.ctl{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
-@media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin:0 auto}}
+@media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
 @media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
 @media (max-width:360px){.ctl{padding:14px 10px}button,input{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .dots{background-image:radial-gradient(circle,#2a1d05 1.1px,transparent 1.6px);background-size:6px 6px}
-#board{background-color:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+#board,#mapbox{background-color:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+#mapbox{margin-top:12px}
+#mp{width:100%}
 canvas{display:block}
 #cv{width:100%}
 .meta{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px;margin:10px 2px 0}
@@ -50,6 +52,7 @@ input{width:104px;text-transform:uppercase;text-align:center;letter-spacing:.2em
 <div id="wrap">
 <div id="left">
 <div id="board" class="dots"><canvas id="cv" role="img" aria-label="Tabellone del volo"></canvas></div>
+<div id="mapbox" class="dots"><canvas id="mp" role="img" aria-label="Mappa della rotta"></canvas></div>
 <div class="meta"><span id="sync">Radar: in attesa</span><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a></div>
 </div>
 
@@ -109,6 +112,10 @@ function text(out,str,c0,r0,s,color){
       for(let r=0;r<7;r++)if(b>>r&1)for(let dx=0;dx<s;dx++)for(let dy=0;dy<s;dy++)out.push([c0+i*6*s+c*s+dx,r0+r*s+dy,color])}})
 }
 const width=(str,s)=>str.length*6*s-s;
+// orario HH:MM con i due punti piu stretti (3 colonne invece di 6)
+function textT(o,str,c0,r0,s,color){let x=c0;[...str].forEach(ch=>{
+  if(ch===':'){for(let r=0;r<7;r++)if(0x36>>r&1)for(let dx=0;dx<2*s;dx++)for(let dy=0;dy<s;dy++)o.push([x+dx,r0+r*s+dy,color]);x+=3*s}
+  else{text(o,ch,x,r0,s,color);x+=6*s}})}
 
 const hsep=(o,r,c0,c1)=>{for(let x=c0;x<c1;x+=2)o.push([x,r,SEP])};
 const vsep=(o,c,r0,r1)=>{for(let y=r0;y<r1;y+=2)o.push([c,y,SEP])};
@@ -132,8 +139,8 @@ function model(){
 }
 function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.fresh?GRN:DIM);
   text(o,ev.num,0,10,3,ON);text(o,ev.from+' > '+ev.to,0,34,2,ON);hsep(o,52,0,LAY==='wide'?124:GW);
-  text(o,'PARTENZA',0,56,1,DIM);const ac=LAY==='wide'?66:61;text(o,'ARRIVO',ac,56,1,DIM);
-  text(o,fmt(ev.dep,ev.tz),0,66,2,ON);text(o,fmt(ev.arr,CONFIG.arrTz),ac,66,2,ON);hsep(o,84,0,LAY==='wide'?124:GW)}
+  text(o,'PARTENZA',0,56,1,DIM);const ac=LAY==='wide'?66:64;text(o,'ARRIVO',ac,56,1,DIM);
+  textT(o,fmt(ev.dep,ev.tz),0,66,2,ON);textT(o,fmt(ev.arr,CONFIG.arrTz),ac,66,2,ON);hsep(o,84,0,LAY==='wide'?124:GW)}
 function tall(o,m){
   head(o,m);
   text(o,'GATE',0,88,1,DIM);text(o,'STATO',52,88,1,DIM);
@@ -176,6 +183,7 @@ function draw(){
     groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
   cx.shadowBlur=0;
   cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(st.gate||'non assegnato'));
+  drawMap();
 }
 
 // ---- etichette a punti per i comandi ----
@@ -206,7 +214,7 @@ $('dm').onclick=()=>{st.delay=Math.max(0,st.delay-15);upd()};
 $('dp').onclick=()=>{st.delay=Math.min(600,st.delay+15);upd()};
 $('d0').onclick=()=>{st.delay=0;upd()};
 [0,1,2].forEach(i=>$('s'+i).onclick=()=>{st.stat=i;upd()});
-addEventListener('resize',draw);try{new ResizeObserver(()=>draw()).observe($('board'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
+addEventListener('resize',draw);try{const ro=new ResizeObserver(()=>draw());ro.observe($('board'));ro.observe($('mapbox'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
 setInterval(draw,1000);
 
 function sync(){
@@ -224,9 +232,68 @@ async function poll(){
     if(!r.ok)throw new Error(r.status);
     const j=await r.json();radarAt=Date.now();radarErr='';
     const s=(j.states||[]).find(x=>(x[1]||'').trim()===CONFIG.callsign);
-    radar=s&&s[6]!=null?{lat:s[6],lon:s[5],alt:s[7]??s[13]??0,speed:s[9]||0,onGround:!!s[8]}:null;
+    radar=s&&s[6]!=null?{lat:s[6],lon:s[5],alt:s[7]??s[13]??0,speed:s[9]||0,hdg:s[10]||0,onGround:!!s[8]}:null;
   }catch(e){radarErr=e.message==='429'?'Radar: limite OpenSky, riprovo':'Radar non raggiungibile'}
   sync();draw();
+}
+
+// ---- mappa a punti: terra (bitmap), rotta (cerchio massimo) e aereo ----
+// MASK: 100x76 celle, 1 = terra, per il riquadro MAP. Se cambi rotta fuori da questo riquadro
+// la mappa va rigenerata (terra/mare); rotta e aereo funzionano comunque se restano dentro.
+const MAP={lon0:-6.5,lon1:9.5,lat0:37.5,lat1:46.5,C:100,R:76,
+mask:'AAAAAf//////////8AAAAAf//////////wAAAAA///////////AAAAAD//////////8AAAAAv//////////wAAAAA///////////AAAAAH//////////8AAAAAP//////////wAAAAAf//////////AAAAAC//////////8AAAAAf//////////wAAAAB3//////////AAAAAH//////////8AAAAAf//////////wAAAAB///////////AAAAAH//////////8AAAAAf//////////wAAAAB///////////AAAAAH/////////8EAAAAA//////////gAAAAAD/////////8AAAAAAP/////////gAAAAAA/////////8AAAAAAD////////8AAWAAAAf////////gAD/wOAB/////x//8AAP///4/////+AP/gAA//////////wAP8AAD/////////+AAHAAAP/////////wAAAAAB//////////AAAAAAH/////////8AAAAAAf/////////wAAAAAH//////////AAAAAB//////////+AAAAAH//////////4AAAAAf//////////AAAAAD//////////+AAAAAH//////////4AAAAA+//////////AAAAAB7/////////wAAAAADv////////+AAAAAAO/////////gAAAAAAT////////8AAAAAAAP////////AAAAAAAA////////AAAAAAAIf///////4AAAAAAAD////////AAAAAAAAf///////8AAAAAAAP////////gAAAAAAA////////8AAAAAAAB////////gAAAAAAAH///////+AAAAAAAAP///////wAAAAAAAA///////+AAABgAAAH///////wAAEDAAAAf///////AAAwAAAAA///////4AAPwAAAAH///////gAB/AAAAAf//////+AAA4AAAAB///////4AABAAAAAH///////gAAAAAAAAf//////+ACAAAAAAA4//////8AQAAAAAADj//////4AAAAAAAAAP//////wEAAAAAAAA//////+AAAAAAAAAD//////gAAAAAAAAAP/////8AAAAAAAAAA//////gAAAAAAAAAD/////+AAAAAAAAAAP/////wAAAAAAAAAA//////AAAAAAAAAAD/////8AAAAAAAAAAP/////wAAAAAAAAAA/////wAAAAAAAAAAA='};
+const LAND='#43320a',SEA='#110c04',HALO='#0b0905',mp=$('mp'),mx=mp.getContext('2d');
+let landBits=null,mbg=null,mbgKey='';
+function landAt(c,r){if(!landBits){const b=atob(MAP.mask);landBits=new Uint8Array(MAP.C*MAP.R);for(let i=0;i<landBits.length;i++)landBits[i]=b.charCodeAt(i>>3)>>(7-(i&7))&1}return landBits[r*MAP.C+c]}
+const proj=(lat,lon)=>[(lon-MAP.lon0)/(MAP.lon1-MAP.lon0)*MAP.C,(MAP.lat1-lat)/(MAP.lat1-MAP.lat0)*MAP.R];
+function gc(a,b,t){const r=x=>x*Math.PI/180,d=x=>x*180/Math.PI,v=(la,lo)=>[Math.cos(r(la))*Math.cos(r(lo)),Math.cos(r(la))*Math.sin(r(lo)),Math.sin(r(la))];
+  const A=v(a.lat,a.lon),B=v(b.lat,b.lon),w=Math.acos(Math.min(1,Math.max(-1,A[0]*B[0]+A[1]*B[1]+A[2]*B[2]))),k=Math.sin(w)||1,
+  p=A.map((x,i)=>Math.sin((1-t)*w)/k*x+Math.sin(t*w)/k*B[i]);return{lat:d(Math.asin(p[2])),lon:d(Math.atan2(p[1],p[0]))}}
+const PLANE=["...#...","..###..","..###..","#######",".#####.","..###..",".##.##."];
+function drawMap(){
+  const w=mp.clientWidth||340,d=dpr(),p=w/MAP.C,h=Math.ceil(MAP.R*p),k=w+'x'+d,r=p*.38;
+  if(mp.width!==Math.round(w*d)||mp.height!==Math.round(h*d)){mp.width=Math.round(w*d);mp.height=Math.round(h*d);mp.style.height=h+'px'}
+  if(mbgKey!==k){mbg=document.createElement('canvas');mbg.width=mp.width;mbg.height=mp.height;const b=mbg.getContext('2d');b.scale(d,d);
+    [[SEA,0],[LAND,1]].forEach(([col,v])=>{b.fillStyle=col;b.beginPath();
+      for(let y=0;y<MAP.R;y++)for(let x=0;x<MAP.C;x++)if(landAt(x,y)===v){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill()});mbgKey=k}
+  mx.setTransform(1,0,0,1,0,0);mx.clearRect(0,0,mp.width,mp.height);mx.drawImage(mbg,0,0);mx.setTransform(d,0,0,d,0,0);
+  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
+  const ft=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),inFlight=now>dep&&now<arr;
+  const O=CONFIG.origin,D=CONFIG.dest,out=[];
+  let tf=ft,pos=null,live=false;
+  if(fresh){pos={lat:radar.lat,lon:radar.lon};live=true;
+    const tot=hav(O.lat,O.lon,D.lat,D.lon);tf=Math.min(1,Math.max(0,1-hav(pos.lat,pos.lon,D.lat,D.lon)/tot))}
+  else if(inFlight)pos=gc(O,D,ft);
+  // rotta: celle uniche lungo il cerchio massimo; il tratto percorso e pieno, il resto e tratteggiato
+  const seen=new Set();let i=0;
+  for(let n=0;n<=400;n++){const t=n/400,q=gc(O,D,t),pq=proj(q.lat,q.lon),c=Math.floor(pq[0]),r2=Math.floor(pq[1]),kk=c+','+r2;
+    if(c<0||r2<0||c>=MAP.C||r2>=MAP.R||seen.has(kk))continue;seen.add(kk);i++;
+    if(t<=tf)out.push([c,r2,ON]);else if(i%2===0)out.push([c,r2,DIM])}
+  const ap=(P,Q,label)=>{const pq=proj(P.lat,P.lon),qq=proj(Q.lat,Q.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
+    for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)out.push([c+x,r2+y,ON]);
+    // etichetta dal lato opposto alla rotta, con fondo scuro per leggerla sopra la terra
+    const wl=width(label,1),lx=Math.max(1,Math.min(MAP.C-wl-1,c-Math.round(wl/2))),ly=qq[1]>pq[1]?r2-11:r2+5;
+    for(let y=-1;y<=7;y++)for(let x=-1;x<=wl;x++)out.push([lx+x,ly+y,HALO]);
+    text(out,label,lx,ly,1,ON)};
+  ap(O,D,CONFIG.from);ap(D,O,CONFIG.to);
+  let status='IN ATTESA';
+  if(pos){const pq=proj(pos.lat,pos.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
+    let hd=live&&radar.hdg?radar.hdg:null;
+    if(hd==null){const q=gc(O,D,Math.min(1,ft+.01)),p2=proj(q.lat,q.lon);hd=Math.atan2(p2[0]-pq[0],-(p2[1]-pq[1]))*180/Math.PI}
+    const th=hd*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th),col=live?GRN:ON,cells=new Set();
+    for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++)if(x*x+y*y<=18)out.push([c+x,r2+y,HALO]);
+    PLANE.forEach((row,yy)=>[...row].forEach((ch,xx)=>{if(ch!=='#')return;
+      const ox=xx-3,oy=yy-3,rx=Math.round(ox*cs-oy*sn),ry=Math.round(ox*sn+oy*cs),kk=(c+rx)+','+(r2+ry);
+      if(!cells.has(kk)){cells.add(kk);out.push([c+rx,r2+ry,col])}}));
+    status=live?'POS. LIVE':'POS. STIMATA'}
+  else if(now>=arr)status='ATTERRATO';
+  for(let y=MAP.R-10;y<MAP.R;y++)for(let x=0;x<width(status,1)+3;x++)out.push([x,y,HALO]);
+  text(out,status,2,MAP.R-9,1,live?GRN:DIM);
+  const groups={};out.forEach(([x,y,c])=>{if(x>=0&&y>=0&&x<MAP.C&&y<MAP.R)(groups[c]??=[]).push([x,y])});
+  for(const c of [HALO,...Object.keys(groups).filter(k=>k!==HALO)]){if(!groups[c])continue;mx.fillStyle=c;mx.shadowColor=c===HALO?'transparent':c+'88';mx.shadowBlur=p*.8;mx.beginPath();
+    groups[c].forEach(([x,y])=>{mx.moveTo((x+.5)*p+r,(y+.5)*p);mx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});mx.fill()}
+  mx.shadowBlur=0;
+  mp.setAttribute('aria-label','Mappa: rotta '+ev.from+' '+ev.to+', '+status.toLowerCase());
 }
 readSaved();ui();sync();draw();poll();setInterval(poll,120000);
 </script>
