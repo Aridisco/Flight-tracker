@@ -1,0 +1,3 @@
+name = "flight-radar-proxy"
+main = "radar.js"
+compatibility_date = "2025-01-01"
