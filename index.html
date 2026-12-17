@@ -22,14 +22,14 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 }
 @media (min-width:960px) and (max-aspect-ratio:23/20){#wrap{--bw:min(520px,max(340px,calc((100dvh - 90px)*.674)))}}
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.ctl{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
-@media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
+@media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox,#infobox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
 @media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
 @media (max-width:360px){.ctl{padding:14px 10px}button,input{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .dots{background-image:radial-gradient(circle,#2a1d05 1.1px,transparent 1.6px);background-size:6px 6px}
-#board,#mapbox{background-color:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
-#mapbox{margin-top:12px}
-#mp{width:100%}
+#board,#mapbox,#infobox{background-color:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+#mapbox,#infobox{margin-top:12px}
+#mp,#inf{width:100%}
 canvas{display:block}
 #cv{width:100%}
 .meta{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:12px;margin:10px 2px 0}
@@ -53,6 +53,7 @@ input{width:104px;text-transform:uppercase;text-align:center;letter-spacing:.2em
 <div id="left">
 <div id="board" class="dots"><canvas id="cv" role="img" aria-label="Tabellone del volo"></canvas></div>
 <div id="mapbox" class="dots"><canvas id="mp" role="img" aria-label="Mappa della rotta"></canvas></div>
+<div id="infobox" class="dots"><canvas id="inf" role="img" aria-label="Dettagli del volo"></canvas></div>
 <div class="meta"><span id="sync">Radar: in attesa</span><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a></div>
 </div>
 
@@ -83,6 +84,7 @@ const CONFIG={
   depTz:'Europe/Rome', arrTz:'Europe/Madrid',
   dest:{lat:40.4936,lon:-3.5668},      // aeroporto di arrivo (Madrid-Barajas)
   origin:{lat:45.2008,lon:7.6496},     // aeroporto di partenza (Torino-Caselle)
+  fromIcao:'LIMF', toIcao:'LEMD',        // codici ICAO degli aeroporti (per il meteo)
   box:{lamin:37,lomin:-6,lamax:46.5,lomax:8.5} // corridoio da interrogare
 };
 // ===========================================================================
@@ -183,7 +185,7 @@ function draw(){
     groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
   cx.shadowBlur=0;
   cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(st.gate||'non assegnato'));
-  drawMap();
+  drawMap();drawInfo();
 }
 
 // ---- etichette a punti per i comandi ----
@@ -214,7 +216,7 @@ $('dm').onclick=()=>{st.delay=Math.max(0,st.delay-15);upd()};
 $('dp').onclick=()=>{st.delay=Math.min(600,st.delay+15);upd()};
 $('d0').onclick=()=>{st.delay=0;upd()};
 [0,1,2].forEach(i=>$('s'+i).onclick=()=>{st.stat=i;upd()});
-addEventListener('resize',draw);try{const ro=new ResizeObserver(()=>draw());ro.observe($('board'));ro.observe($('mapbox'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
+addEventListener('resize',draw);try{const ro=new ResizeObserver(()=>draw());ro.observe($('board'));ro.observe($('mapbox'));ro.observe($('infobox'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
 setInterval(draw,1000);
 
 function sync(){
@@ -232,7 +234,7 @@ async function poll(){
     if(!r.ok)throw new Error(r.status);
     const j=await r.json();radarAt=Date.now();radarErr='';
     const s=(j.states||[]).find(x=>(x[1]||'').trim()===CONFIG.callsign);
-    radar=s&&s[6]!=null?{lat:s[6],lon:s[5],alt:s[7]??s[13]??0,speed:s[9]||0,hdg:s[10]||0,onGround:!!s[8]}:null;
+    if(s&&s[0])loadAircraft(s[0]);radar=s&&s[6]!=null?{lat:s[6],lon:s[5],alt:s[7]??s[13]??0,speed:s[9]||0,hdg:s[10]||0,icao24:s[0],vrate:s[11],squawk:s[14],onGround:!!s[8]}:null;
   }catch(e){radarErr=e.message==='429'?'Radar: limite OpenSky, riprovo':'Radar non raggiungibile'}
   sync();draw();
 }
@@ -295,7 +297,52 @@ function drawMap(){
   mx.shadowBlur=0;
   mp.setAttribute('aria-label','Mappa: rotta '+ev.from+' '+ev.to+', '+status.toLowerCase());
 }
-readSaved();ui();sync();draw();poll();setInterval(poll,120000);
+
+// ---- dettagli volo: dati gratuiti senza chiave, ognuno opzionale ----
+// adsbdb.com (compagnia, tipo e matricola), aviationweather.gov (METAR). Se una fonte non risponde resta "--".
+const info={airline:'',type:'',reg:'',metar:{},acFor:''};
+const inf=$('inf'),ix=inf.getContext('2d'),IR=124;
+let ibg=null,ibgKey='';
+const getJ=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
+async function loadRoute(){try{
+  const ck='fl:route:'+CONFIG.callsign;let c=null;try{c=JSON.parse(localStorage.getItem(ck)||'null')}catch(e){}
+  if(!c){const j=await getJ('https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(CONFIG.callsign));const f=j&&j.response&&j.response.flightroute;
+    c={airline:(f&&f.airline&&f.airline.name)||''};try{localStorage.setItem(ck,JSON.stringify(c))}catch(e){}}
+  info.airline=c.airline;draw()}catch(e){}}
+async function loadAircraft(h){if(!h||info.acFor===h)return;info.acFor=h;try{
+  const j=await getJ('https://api.adsbdb.com/v0/aircraft/'+encodeURIComponent(h)),a=j&&j.response&&j.response.aircraft;
+  if(a){info.type=a.icao_type||'';info.reg=a.registration||'';draw()}}catch(e){}}
+async function loadMetar(){try{
+  const ids=[CONFIG.fromIcao,CONFIG.toIcao].join(','),j=await getJ('https://aviationweather.gov/api/data/metar?format=json&ids='+ids);
+  (Array.isArray(j)?j:[]).forEach(m=>{info.metar[m.icaoId]=m});draw()}catch(e){}}
+const hm=min=>Math.floor(min/60)+'H'+String(Math.round(min%60)).padStart(2,'0');
+function drawInfo(){
+  const w=inf.clientWidth||340,d=dpr(),p=w/100,h=Math.ceil(IR*p),k=w+'x'+d,r=p*.38;
+  if(inf.width!==Math.round(w*d)||inf.height!==Math.round(h*d)){inf.width=Math.round(w*d);inf.height=Math.round(h*d);inf.style.height=h+'px'}
+  if(ibgKey!==k){ibg=document.createElement('canvas');ibg.width=inf.width;ibg.height=inf.height;const b=ibg.getContext('2d');b.scale(d,d);b.fillStyle=OFF;b.beginPath();
+    for(let y=0;y<IR;y++)for(let x=0;x<100;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill();ibgKey=k}
+  ix.setTransform(1,0,0,1,0,0);ix.clearRect(0,0,inf.width,inf.height);ix.drawImage(ibg,0,0);ix.setTransform(d,0,0,d,0,0);
+  const now=Date.now(),fresh=!!radar&&now-radarAt<600000,o=[],T=(s,x,y,c)=>text(o,s,x,y,1,c||ON),cut=(s,n)=>clean(s||'').slice(0,n)||'--';
+  T('DETTAGLI VOLO',0,0,DIM);
+  const vr=fresh&&radar.vrate!=null?(radar.vrate>1?'SALITA':radar.vrate<-1?'DISCESA':'CROCIERA'):'--';
+  const cells=[['VETTORE',cut(info.airline,8)],['AEREO',cut(info.type,8)],
+    ['MATRIC.',cut(info.reg,8)],['DIST.',Math.round(hav(CONFIG.origin.lat,CONFIG.origin.lon,CONFIG.dest.lat,CONFIG.dest.lon))+' KM'],
+    ['DURATA',hm((ev.arr-ev.dep)/60000)],['ORA '+CONFIG.to,fmt(now,CONFIG.arrTz)],
+    ['FASE',vr],['SQUAWK',fresh&&radar.squawk?cut(radar.squawk,4):'--']];
+  cells.forEach(([l,v],i)=>{const x=(i%2)*56,y=12+Math.floor(i/2)*20;T(l,x,y,DIM);T(v,x,y+9,ON)});
+  T('METEO',0,96,DIM);
+  [[CONFIG.from,CONFIG.fromIcao],[CONFIG.to,CONFIG.toIcao]].forEach(([n,ic],i)=>{
+    const m=info.metar[ic],y=105+i*10;
+    if(!m){T(n+' --',0,y,DIM);return}
+    const col=m.fltCat==='VFR'?GRN:m.fltCat==='MVFR'?ON:m.fltCat?RED:ON;
+    T(n+' '+Math.round(m.temp)+'C '+Math.round(m.wspd||0)+'KT '+(m.fltCat||''),0,y,col)});
+  const groups={};o.forEach(([x,y,c])=>{if(y<IR)(groups[c]??=[]).push([x,y])});
+  for(const c in groups){ix.fillStyle=c;ix.shadowColor=c+'88';ix.shadowBlur=p*.8;ix.beginPath();
+    groups[c].forEach(([x,y])=>{ix.moveTo((x+.5)*p+r,(y+.5)*p);ix.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});ix.fill()}
+  ix.shadowBlur=0;
+  inf.setAttribute('aria-label','Dettagli volo: '+cells.map(c=>c[0]+' '+c[1]).join(', '));
+}
+readSaved();ui();sync();draw();poll();loadRoute();loadMetar();setInterval(loadMetar,900000);setInterval(poll,120000);
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
