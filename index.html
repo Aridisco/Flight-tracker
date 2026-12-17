@@ -24,6 +24,20 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.ctl{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
 @media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox,#infobox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
 @media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+/* dashboard orizzontale: tutto in una schermata (schermi larghi e alti almeno 600 px) */
+@media (min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20){
+  body{max-width:none;padding:14px}
+  #wrap{--wl:min(calc((100dvh - 174px)/.963),calc((100vw - 40px)*.55));--bh:calc(var(--wl)/1.565 + 28px);
+    grid-template-columns:var(--wl) minmax(0,1fr);grid-template-areas:"board map" "info ctl" "meta meta";gap:12px;align-items:stretch}
+  #left{display:contents}
+  #board,#mapbox,#infobox{max-width:none;margin:0;display:flex;align-items:center}
+  #board{grid-area:board}#infobox{grid-area:info}
+  #board canvas,#infobox canvas{width:100%}
+  #mapbox{grid-area:map;width:calc((var(--bh) - 28px)*1.316 + 28px);max-width:100%;justify-self:center}
+  .ctl{grid-area:ctl;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:10px 14px;align-content:center}
+  .ctl .ttl{grid-column:1/-1;margin:0}.ctl .grp{margin:0}.ctl .note{display:none}
+  .meta{grid-area:meta;margin:0 2px}
+}
 @media (max-width:360px){.ctl{padding:14px 10px}button,input{padding:0 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .dots{background-image:radial-gradient(circle,#2a1d05 1.1px,transparent 1.6px);background-size:6px 6px}
@@ -316,27 +330,29 @@ async function loadMetar(){try{
   const ids=[CONFIG.fromIcao,CONFIG.toIcao].join(','),j=await getJ('https://aviationweather.gov/api/data/metar?format=json&ids='+ids);
   (Array.isArray(j)?j:[]).forEach(m=>{info.metar[m.icaoId]=m});draw()}catch(e){}}
 const hm=min=>Math.floor(min/60)+'H'+String(Math.round(min%60)).padStart(2,'0');
+const dq=matchMedia('(min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20)');
 function drawInfo(){
-  const w=inf.clientWidth||340,d=dpr(),p=w/100,h=Math.ceil(IR*p),k=w+'x'+d,r=p*.38;
+  const dash=dq.matches,IC=dash?216:100,IRr=dash?70:124;
+  const w=inf.clientWidth||340,d=dpr(),p=w/IC,h=Math.ceil(IRr*p),k=w+'x'+d+dash,r=p*.38;
   if(inf.width!==Math.round(w*d)||inf.height!==Math.round(h*d)){inf.width=Math.round(w*d);inf.height=Math.round(h*d);inf.style.height=h+'px'}
   if(ibgKey!==k){ibg=document.createElement('canvas');ibg.width=inf.width;ibg.height=inf.height;const b=ibg.getContext('2d');b.scale(d,d);b.fillStyle=OFF;b.beginPath();
-    for(let y=0;y<IR;y++)for(let x=0;x<100;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill();ibgKey=k}
+    for(let y=0;y<IRr;y++)for(let x=0;x<IC;x++){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill();ibgKey=k}
   ix.setTransform(1,0,0,1,0,0);ix.clearRect(0,0,inf.width,inf.height);ix.drawImage(ibg,0,0);ix.setTransform(d,0,0,d,0,0);
   const now=Date.now(),fresh=!!radar&&now-radarAt<600000,o=[],T=(s,x,y,c)=>text(o,s,x,y,1,c||ON),cut=(s,n)=>clean(s||'').slice(0,n)||'--';
   T('DETTAGLI VOLO',0,0,DIM);
-  const vr=fresh&&radar.vrate!=null?(radar.vrate>1?'SALITA':radar.vrate<-1?'DISCESA':'CROCIERA'):'--';
+  const vr=fresh&&radar.vrate!=null?(radar.vrate>1?'SALITA':radar.vrate<-1?'DISCESA':'LIVELLO'):'--';
   const cells=[['VETTORE',cut(info.airline,8)],['AEREO',cut(info.type,8)],
     ['MATRIC.',cut(info.reg,8)],['DIST.',Math.round(hav(CONFIG.origin.lat,CONFIG.origin.lon,CONFIG.dest.lat,CONFIG.dest.lon))+' KM'],
     ['DURATA',hm((ev.arr-ev.dep)/60000)],['ORA '+CONFIG.to,fmt(now,CONFIG.arrTz)],
     ['FASE',vr],['SQUAWK',fresh&&radar.squawk?cut(radar.squawk,4):'--']];
-  cells.forEach(([l,v],i)=>{const x=(i%2)*56,y=12+Math.floor(i/2)*20;T(l,x,y,DIM);T(v,x,y+9,ON)});
-  T('METEO',0,96,DIM);
+  cells.forEach(([l,v],i)=>{const x=dash?(i%3)*50:(i%2)*56,y=12+Math.floor(i/(dash?3:2))*20;T(l,x,y,DIM);T(v,x,y+9,ON)});
+  if(!dash)T('METEO',0,96,DIM);
   [[CONFIG.from,CONFIG.fromIcao],[CONFIG.to,CONFIG.toIcao]].forEach(([n,ic],i)=>{
-    const m=info.metar[ic],y=105+i*10;
-    if(!m){T(n+' --',0,y,DIM);return}
-    const col=m.fltCat==='VFR'?GRN:m.fltCat==='MVFR'?ON:m.fltCat?RED:ON;
-    T(n+' '+Math.round(m.temp)+'C '+Math.round(m.wspd||0)+'KT '+(m.fltCat||''),0,y,col)});
-  const groups={};o.forEach(([x,y,c])=>{if(y<IR)(groups[c]??=[]).push([x,y])});
+    const m=info.metar[ic],col=m?(m.fltCat==='VFR'?GRN:m.fltCat==='MVFR'?ON:m.fltCat?RED:ON):DIM;
+    const txt=m?Math.round(m.temp)+'C '+Math.round(m.wspd||0)+'KT '+(m.fltCat||''):'--';
+    if(dash){T('METEO '+n,150,12+i*30,DIM);T(txt,150,21+i*30,col)}
+    else T(n+' '+txt,0,105+i*10,col)});
+  const groups={};o.forEach(([x,y,c])=>{if(y<IRr&&x<IC)(groups[c]??=[]).push([x,y])});
   for(const c in groups){ix.fillStyle=c;ix.shadowColor=c+'88';ix.shadowBlur=p*.8;ix.beginPath();
     groups[c].forEach(([x,y])=>{ix.moveTo((x+.5)*p+r,(y+.5)*p);ix.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});ix.fill()}
   ix.shadowBlur=0;
