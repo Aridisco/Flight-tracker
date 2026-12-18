@@ -7,6 +7,13 @@ const GATE_CACHE_SECONDS = 15 * 60;
 const ALLOWED = ['https://aridisco.github.io', 'null'];
 const allowed = o => ALLOWED.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 
+function gateError(status, code) {
+  if (status === 429 || ['usage_limit_reached', 'rate_limit_reached'].includes(code)) return 'gate_quota';
+  if (status === 401 || ['missing_access_key', 'invalid_access_key', 'inactive_user'].includes(code)) return 'gate_key_rejected';
+  if (status === 403 || ['https_access_restricted', 'function_access_restricted'].includes(code)) return 'gate_access_denied';
+  return 'gate_upstream';
+}
+
 async function findGate({ origin: workerOrigin, searchParams }, env, json) {
   const flight = (searchParams.get('flight') || '').trim().toUpperCase();
   const date = searchParams.get('date') || '';
@@ -20,7 +27,8 @@ async function findGate({ origin: workerOrigin, searchParams }, env, json) {
       new Date(day).toISOString().slice(0, 10) !== date || Math.abs(day - today) > 86400000) {
     return json({ error: 'flight' }, 400);
   }
-  if (!env?.AVIATIONSTACK_API_KEY) return json({ error: 'gate_not_configured' }, 503);
+  const apiKey = env?.AVIATIONSTACK_API_KEY?.trim();
+  if (!apiKey) return json({ error: 'gate_not_configured' }, 503);
 
   const headers = { 'Cache-Control': 'public, max-age=' + GATE_CACHE_SECONDS };
   const cache = caches.default;
@@ -30,23 +38,24 @@ async function findGate({ origin: workerOrigin, searchParams }, env, json) {
     if (cached) return json(await cached.json(), 200, headers);
 
     const url = new URL(GATE_UPSTREAM);
-    url.searchParams.set('access_key', env.AVIATIONSTACK_API_KEY);
+    url.searchParams.set('access_key', apiKey);
     url.searchParams.set(flight.match(/^[A-Z]{3}\d/) ? 'flight_icao' : 'flight_iata', flight);
     if (origin.length === 3) url.searchParams.set('dep_iata', origin);
     if (to.length === 3) url.searchParams.set('arr_iata', to);
     url.searchParams.set('limit', '10');
     const r = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error' });
-    if (!r.ok) return json({ error: 'gate_upstream' }, 502);
-    const payload = await r.json();
-    if (!Array.isArray(payload.data)) return json({ error: 'gate_upstream' }, 502);
+    const payload = await r.json().catch(() => null);
+    if (!r.ok || !Array.isArray(payload?.data)) {
+      return json({ error: gateError(r.status, payload?.error?.code), upstream_status: r.status }, 502);
+    }
     const codeMatches = (airport, code) => airport?.iata === code || airport?.icao === code;
     const matches = payload.data.filter(f => f.flight_date === date && codeMatches(f.departure, origin) && codeMatches(f.arrival, to));
-    const gate = matches.length === 1 ? matches[0].departure.gate?.trim().toUpperCase() : null;
+    const gate = matches.length === 1 ? String(matches[0].departure.gate ?? '').trim().toUpperCase() : '';
     const result = { gate: /^[A-Z0-9-]{1,8}$/.test(gate || '') ? gate : null };
     await cache.put(cacheKey, Response.json(result, { headers })).catch(() => {});
     return json(result, 200, headers);
   } catch {
-    return json({ error: 'gate_upstream' }, 502);
+    return json({ error: 'gate_connection' }, 502);
   }
 }
 
