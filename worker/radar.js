@@ -32,7 +32,7 @@ async function findGate({ origin: workerOrigin, searchParams }, env, json) {
 
   const headers = { 'Cache-Control': 'public, max-age=' + GATE_CACHE_SECONDS };
   const cache = caches.default;
-  const cacheKey = new Request(workerOrigin + '/gate?' + new URLSearchParams({ flight, date, origin, to }));
+  const cacheKey = new Request(workerOrigin + '/gate?' + new URLSearchParams({ flight, date, origin, to, v: '2' }));
   try {
     const cached = await cache.match(cacheKey).catch(() => undefined);
     if (cached) return json(await cached.json(), 200, headers);
@@ -49,9 +49,14 @@ async function findGate({ origin: workerOrigin, searchParams }, env, json) {
       return json({ error: gateError(r.status, payload?.error?.code), upstream_status: r.status }, 502);
     }
     const codeMatches = (airport, code) => airport?.iata === code || airport?.icao === code;
-    const matches = payload.data.filter(f => f.flight_date === date && codeMatches(f.departure, origin) && codeMatches(f.arrival, to));
-    const gate = matches.length === 1 ? String(matches[0].departure.gate ?? '').trim().toUpperCase() : '';
-    const result = { gate: /^[A-Z0-9-]{1,8}$/.test(gate || '') ? gate : null };
+    const matches = payload.data.filter(f => f?.flight_date === date && codeMatches(f.departure, origin) && codeMatches(f.arrival, to));
+    const departure = matches.length === 1 ? matches[0].departure : null;
+    const gate = String(departure?.gate ?? '').trim().toUpperCase();
+    const delay = departure?.delay;
+    const result = {
+      gate: /^[A-Z0-9-]{1,8}$/.test(gate) ? gate : null,
+      delay: Number.isSafeInteger(delay) && delay >= 0 ? delay : null,
+    };
     await cache.put(cacheKey, Response.json(result, { headers })).catch(() => {});
     return json(result, 200, headers);
   } catch {

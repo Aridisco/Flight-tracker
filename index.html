@@ -139,12 +139,14 @@ input::placeholder{color:var(--dim);opacity:1}
   <div class="grp"><div class="lbl"><canvas data-dot="RITARDO" data-c="dim" data-p="2.2"></canvas><span id="dv" role="status"></span></div>
     <div class="btns"><button id="dm" aria-label="Meno 15 minuti"><canvas data-dot="-15" data-p="2.2"></canvas></button>
     <button id="dp" aria-label="Più 15 minuti"><canvas data-dot="+15" data-p="2.2"></canvas></button>
-    <button id="d0" aria-label="Azzera il ritardo"><canvas data-dot="0" data-p="2.2"></canvas></button></div></div>
+    <button id="d0" aria-label="Imposta ritardo manuale a zero"><canvas data-dot="0" data-p="2.2"></canvas></button>
+    <button id="da" aria-label="Usa il ritardo automatico" aria-pressed="true"><canvas data-dot="AUTO" data-p="2.2"></canvas></button></div>
+    <div id="delay-source" class="note" role="status"></div></div>
   <div class="grp st"><div class="lbl"><canvas data-dot="STATO" data-c="dim" data-p="2.2"></canvas></div>
     <div class="btns"><button id="s0" aria-pressed="true"><canvas data-dot="NORMALE" data-p="2"></canvas></button>
     <button id="s1" aria-pressed="false"><canvas data-dot="IMBARCO" data-p="2"></canvas></button>
     <button id="s2" aria-pressed="false"><canvas data-dot="CHIUSO" data-p="2"></canvas></button></div></div>
-  <p class="note">Quando è disponibile, il gate si aggiorna automaticamente. Il gate manuale ha la precedenza e si salva in questo browser insieme a ritardo e stato. Il radar aggiorna la posizione ogni minuto quando riceve l'aereo.</p>
+  <p class="note">Gate e ritardo di partenza si aggiornano automaticamente quando disponibili. I valori manuali hanno la precedenza e si salvano in questo browser. Il radar aggiorna la posizione ogni minuto quando riceve l'aereo.</p>
 </div>
 </div>
 </section>
@@ -195,17 +197,22 @@ const preset=CONFIG;
 try{const c=JSON.parse(localStorage.getItem('fl:cfg')||'null');if(c&&c.callsign&&c.origin&&c.dest)CONFIG=c}catch(e){}
 const mkEv=()=>({num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz});
 let ev=mkEv();
-let st={gate:'',delay:0,stat:0},radar=null,radarAt=0,radarErr='',msg='';
-let autoGate='',gateStatus='',gatePolling=null;
+let st={gate:'',manualDelay:null,stat:0},radar=null,radarAt=0,radarErr='',msg='';
+let autoGate='',autoDelay=null,gateStatus='',gatePolling=null;
 const GATE_INTERVAL=15*60000;
 const shownGate=()=>st.gate||autoGate;
+const shownDelay=()=>st.manualDelay??autoDelay;
+const delayMs=()=>(shownDelay()??0)*60000;
 const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,p=r(c-a),q=r(d-b),h=Math.sin(p/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(q/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const fmt=(ms,tz)=>new Intl.DateTimeFormat('it-IT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz}).format(new Date(ms));
 const key=()=>'fl:'+ev.num+':'+ev.dep;
 function readSaved(){try{
   const legacyPreset=ev.num===preset.num&&ev.dep===Date.parse(preset.dep)?localStorage.getItem('fl:'+preset.num+preset.dep):null;
   const s=JSON.parse(localStorage.getItem(key())||localStorage.getItem('fl:'+ev.num+CONFIG.dep)||legacyPreset||'null');
-  if(s)st=Object.assign({gate:'',delay:0,stat:0},s)
+  if(s){
+    const manualDelay=s.manualDelay===undefined?s.delay||null:s.manualDelay;
+    st={gate:s.gate||'',manualDelay,stat:s.stat??0}
+  }
 }catch(e){}}
 function save(){try{localStorage.setItem(key(),JSON.stringify(st))}catch(e){}}
 
@@ -228,11 +235,11 @@ const RADAR_FRESH_MS=2*60000;
 const freshRadar=(now=Date.now())=>!!radar&&now-radar.positionAt<RADAR_FRESH_MS;
 const atDestination=()=>radar.onGround&&hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon)<=5;
 function model(){
-  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
+  const now=Date.now(),delay=shownDelay(),dMs=delayMs(),dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
   let sTxt='PROGRAMMATO',sCol=ON;
   if(st.stat===2){sTxt='GATE CHIUSO';sCol=RED}
   else if(st.stat===1){sTxt='IMBARCO';sCol=GRN}
-  else if(st.delay>0){sTxt='RITARDO +'+(st.delay<100?st.delay+'M':(st.delay/60).toFixed(1)+'H');sCol=RED}
+  else if(delay>0){sTxt='RITARDO +'+(delay<100?delay+'M':(delay/60).toFixed(1)+'H');sCol=RED}
   let s=Math.round((dep-now)/1000),cd,lab='PARTENZA TRA';
   if(fresh&&!radar.onGround){cd='IN VOLO';lab='STATO'}
   else if(fresh&&atDestination()){cd='ATTERRATO';lab='STATO'}
@@ -245,7 +252,7 @@ function model(){
   if(fresh){const tot=hav(CONFIG.origin.lat,CONFIG.origin.lon,CONFIG.dest.lat,CONFIG.dest.lon),dist=hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon);
     f=Math.min(1,Math.max(0,1-dist/tot));
     v=[radar.alt==null?'--':radar.onGround?'0':String(Math.round(radar.alt/0.3048/100)).padStart(3,'0'),radar.speed==null?'--':String(Math.round(radar.speed*3.6)),String(Math.round(dist))]}
-  return{fresh,dep,sTxt,sCol,cd,lab,f,v,rs:fresh?'RADAR LIVE':'RADAR OFF'};
+  return{fresh,delay,dep,arr,sTxt,sCol,cd,lab,f,v,rs:fresh?'RADAR LIVE':'RADAR OFF'};
 }
 function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.fresh?GRN:DIM);
   text(o,ev.num,0,10,3,ON);text(o,ev.from+' > '+ev.to,0,34,2,ON);hsep(o,52,0,LAY==='wide'?124:GW);
@@ -253,9 +260,9 @@ function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.f
   textT(o,fmt(ev.dep,ev.tz),0,66,2,ON);textT(o,fmt(ev.arr,CONFIG.arrTz),ac,66,2,ON);hsep(o,84,0,LAY==='wide'?124:GW)}
 function tall(o,m){
   head(o,m);
-  text(o,'GATE',0,88,1,DIM);text(o,'STATO',52,88,1,DIM);
-  const gate=shownGate()||'--';text(o,gate,0,98,gate.length<=4?2:1,ON);text(o,m.sTxt,52,98,1,m.sCol);
-  if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),52,108,1,ON);
+  text(o,'GATE',0,88,1,DIM);text(o,'STATO',48,88,1,DIM);
+  const gate=shownGate()||'--';text(o,gate,0,98,gate.length<=4?2:1,ON);text(o,m.sTxt.replace(' +','+'),48,98,1,m.sCol);
+  if(m.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),48,108,1,ON);
   hsep(o,116,0,GW);
   text(o,m.lab,0,120,1,DIM);text(o,m.cd,0,130,m.cd.length>10?1:2,ON);
   bar(o,148,GW,m.f);
@@ -268,7 +275,7 @@ function wide(o,m){
   vsep(o,128,10,112);
   const gate=shownGate()||'--';text(o,'GATE',134,10,1,DIM);text(o,gate,134,20,gate.length<=4?3:gate.length<=7?2:1,ON);
   text(o,'STATO',134,46,1,DIM);text(o,m.sTxt,134,56,1,m.sCol);
-  if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),134,66,1,ON);
+  if(m.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),134,66,1,ON);
   hsep(o,76,134,GW);
   [['FL',134,80],['KM/H',178,80],['KM',134,106]].forEach(([l,c,r],i)=>{
     text(o,l,c,r,1,DIM);text(o,m.v[i],c,r+9,width(m.v[i],2)<=36||i===2?2:1,ON)});
@@ -288,7 +295,7 @@ function draw(){
   for(const c in groups){cx.fillStyle=c;cx.shadowColor=c==SEP?'transparent':c+'88';cx.shadowBlur=p*.8;cx.beginPath();
     groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
   cx.shadowBlur=0;
-  cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(shownGate()||'non disponibile'));
+  cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep+delayMs(),ev.tz)+', gate '+(shownGate()||'non disponibile'));
   drawMap();drawInfo();
 }
 
@@ -308,21 +315,28 @@ function labels(){
     dotLabel(c,c.dataset.dot,col,c.dataset.p?+c.dataset.p:2.2);
     c.setAttribute('role','img');c.setAttribute('aria-label',c.dataset.dot)});
   const cf=$('curfl'),cn=ev.num+' '+ev.from+' > '+ev.to;dotLabel(cf,cn,ON,2.2);cf.setAttribute('role','img');cf.setAttribute('aria-label','Volo '+cn);
-  const dv=$('dv');dv.textContent='';const c=document.createElement('canvas');dv.appendChild(c);
-  dotLabel(c,'+'+st.delay+'M',st.delay?RED:DIM,2.2);
-  c.setAttribute('role','img');c.setAttribute('aria-label','Ritardo '+st.delay+' minuti');
+  showDelay();
+}
+function showDelay(){
+  const delay=shownDelay(),dv=$('dv'),source=$('delay-source'),c=dv.firstElementChild||dv.appendChild(document.createElement('canvas'));
+  dotLabel(c,delay===null?'--':'+'+delay+'M',delay?RED:DIM,2.2);
+  c.setAttribute('role','img');c.setAttribute('aria-label',delay===null?'Ritardo non disponibile':'Ritardo '+delay+' minuti');
+  const status=st.manualDelay!==null?'Ritardo manuale':autoDelay===null?'Ritardo automatico non disponibile':'Ritardo automatico';
+  if(source.textContent!==status)source.textContent=status;
 }
 function ui(){
   $('gate').value=st.gate;
   showGateSource();
+  $('da').setAttribute('aria-pressed',String(st.manualDelay===null));
   [0,1,2].forEach(i=>$('s'+i).setAttribute('aria-pressed',String(st.stat===i)));
   labels();
 }
 function upd(){save();ui();draw()}
 $('gate').addEventListener('input',e=>{st.gate=e.target.value.trim().toUpperCase().slice(0,4);save();showGateSource();draw()});
-$('dm').onclick=()=>{st.delay=Math.max(0,st.delay-15);upd()};
-$('dp').onclick=()=>{st.delay=Math.min(600,st.delay+15);upd()};
-$('d0').onclick=()=>{st.delay=0;upd()};
+$('dm').onclick=()=>{st.manualDelay=Math.max(0,(shownDelay()??0)-15);upd()};
+$('dp').onclick=()=>{st.manualDelay=Math.min(Math.max(600,autoDelay??0),(shownDelay()??0)+15);upd()};
+$('d0').onclick=()=>{st.manualDelay=0;upd()};
+$('da').onclick=()=>{st.manualDelay=null;upd()};
 [0,1,2].forEach(i=>$('s'+i).onclick=()=>{st.stat=i;upd()});
 addEventListener('resize',draw);try{const ro=new ResizeObserver(()=>draw());ro.observe($('board'));ro.observe($('mapbox'));ro.observe($('infobox'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
 setInterval(draw,1000);
@@ -353,7 +367,7 @@ async function poll(){
   if(polling===C)return;
   const now=Date.now();
   if(!RADAR_URL){radarErr='Radar: proxy non configurato';sync();return}
-  if(now<ev.dep+st.delay*60000-3600e3||now>ev.arr+st.delay*60000+6*3600e3){radarErr='Radar: fuori finestra';sync();return}
+  if(now<ev.dep+delayMs()-3600e3||now>ev.arr+delayMs()+6*3600e3){radarErr='Radar: fuori finestra';sync();return}
   polling=C;
   try{
     const j=await getJ(RADAR_URL+'?callsign='+encodeURIComponent(CONFIG.callsign));if(C!==CONFIG)return;
@@ -414,7 +428,7 @@ function mapScene(cols,rows){
     pj=(lat,lon)=>[cols/2+(((lon-lonC+540)%360)-180)*kx,cy-(lat-latC)*ky];
   const sig=[kx.toFixed(3),lonC.toFixed(2),latC.toFixed(2),cy].join(),
     land=()=>{const a=new Uint8Array(cols*rows);for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)a[y*cols+x]=maskBit(lonC+(x+.5-cols/2)/kx,latC-(y+.5-cy)/ky);return a};
-  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
+  const now=Date.now(),dMs=delayMs(),dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
   const ft=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),inFlight=now>dep&&now<arr;
   const out=[];
   let tf=ft,pos=null,live=false;
@@ -482,9 +496,9 @@ function showGateSource(){
   if(el.textContent!==status)el.textContent=status;
 }
 async function loadGate(){
-  const C=CONFIG,now=Date.now(),dep=ev.dep+st.delay*60000;
+  const C=CONFIG,now=Date.now(),dep=ev.dep+delayMs();
   if(gatePolling===C)return;
-  if(!RADAR_URL||now<dep-3600e3||now>dep+3600e3){
+  if(!RADAR_URL||now<Math.min(ev.dep,dep)-3600e3||now>dep+3600e3){
     autoGate='';gateStatus='Gate automatico disponibile vicino alla partenza';
     showGateSource();draw();return
   }
@@ -496,12 +510,13 @@ async function loadGate(){
     const data=await getJ(RADAR_URL+'/gate?'+params);
     if(C!==CONFIG)return;
     autoGate=data.gate||'';
+    autoDelay=Number.isSafeInteger(data.delay)&&data.delay>=0?data.delay:null;
     gateStatus=autoGate?'Gate automatico '+autoGate:'Gate automatico non disponibile';
   }catch(e){
     if(C!==CONFIG)return;
     autoGate='';gateStatus='Servizio gate non disponibile';
   }finally{if(gatePolling===C)gatePolling=null}
-  showGateSource();draw();
+  showGateSource();showDelay();draw();
 }
 async function loadRoute(){try{
   const C=CONFIG,ck='fl:route:'+C.callsign;let c=null;try{c=JSON.parse(localStorage.getItem(ck)||'null')}catch(e){}
@@ -582,8 +597,8 @@ async function lookupFlight(num,hh,mm){
     dep:new Date(dep).toISOString(),arr:new Date(arr).toISOString(),depTz:tz[0],arrTz:tz[1],
     origin:{lat:O.latitude,lon:O.longitude},dest:{lat:D.latitude,lon:D.longitude}}}
 function setFlight(c){
-  CONFIG=c;ev=mkEv();radar=null;radarAt=0;radarErr='';st={gate:'',delay:0,stat:0};
-  autoGate='';gateStatus='';
+  CONFIG=c;ev=mkEv();radar=null;radarAt=0;radarErr='';st={gate:'',manualDelay:null,stat:0};
+  autoGate='';autoDelay=null;gateStatus='';
   Object.assign(info,{airline:c.airline||'',type:'',reg:'',wx:[],acFor:''});
   try{localStorage.setItem('fl:cfg',JSON.stringify(c))}catch(e){}
   readSaved();ui();sync();draw();poll();loadGate();loadMeteo()}
@@ -648,7 +663,7 @@ function renderShare(kind){
   if(info.airline)text(o,al||clean(info.airline).slice(0,room),X,t+54,1,DIM);
   right(m.sTxt,1,t+54,m.sCol);
   hsep(o,t+64,X,X+CW);
-  const mt=t+67,ly=mt+mapH+7,dep=fmt(ev.dep,ev.tz),arr=fmt(ev.arr,CONFIG.arrTz),ax=X+CW-tw(arr,2);
+  const mt=t+67,ly=mt+mapH+7,dep=fmt(m.dep,ev.tz),arr=fmt(m.arr,CONFIG.arrTz),ax=X+CW-tw(arr,2);
   hsep(o,mt+mapH+3,X,X+CW);
   text(o,'PARTENZA',X,ly,1,DIM);textT(o,dep,X,ly+9,2,ON);
   text(o,'ARRIVO',ax,ly,1,DIM);textT(o,arr,ax,ly+9,2,ON);
