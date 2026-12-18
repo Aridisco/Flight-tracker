@@ -20,6 +20,7 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 #left,#right{display:grid;gap:12px;min-width:0;align-content:start}
 @media (min-width:600px){body{max-width:660px}}
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.card{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
+@media (orientation:portrait){#wrap .meta{order:1}}
 /* orizzontale ma non abbastanza grande per la dashboard: colonna centrata, i pannelli seguono l'altezza */
 @media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox,#infobox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
 @media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#board,#mapbox,#infobox{max-width:none;margin:0}#wrap .meta{grid-column:1/-1;order:1}}
