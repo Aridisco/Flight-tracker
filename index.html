@@ -22,7 +22,7 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.card{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
 /* orizzontale ma non abbastanza grande per la dashboard: colonna centrata, i pannelli seguono l'altezza */
 @media (min-width:640px) and (min-aspect-ratio:23/20){body{max-width:1180px}#board,#mapbox,#infobox{max-width:min(100%,calc((100vh - 90px)*1.56 + 28px));margin-left:auto;margin-right:auto}}
-@media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#board,#mapbox,#infobox{max-width:none;margin:0}#wrap .meta{grid-column:1/-1}}
+@media (min-width:960px) and (min-aspect-ratio:23/20){#wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#board,#mapbox,#infobox{max-width:none;margin:0}#wrap .meta{grid-column:1/-1;order:1}}
 /* dashboard orizzontale: tabellone e dettagli a sinistra, mappa a tutta altezza a destra, bordi allineati.
    --P e il passo dei punti: la colonna sinistra e larga esattamente 216 punti, il resto si adatta. */
 @media (min-width:960px) and (min-height:600px) and (min-aspect-ratio:23/20){
@@ -47,7 +47,7 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 canvas{display:block}
 #cv{width:100%}
 .meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;color:var(--dim);font-size:12px;margin:2px 2px 0}
-.meta .mr{display:flex;align-items:center;gap:14px}
+.meta .mr{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .meta a{color:var(--dim);white-space:nowrap}
 .meta button{min-height:40px;padding:0 14px}
 .card{border:1px solid var(--line);border-radius:14px;padding:16px 14px 14px;background-color:var(--panel)}
@@ -101,13 +101,13 @@ input::placeholder{color:var(--dim);opacity:1}
 <body>
 <div id="wrap">
 <div id="left"><div id="board"><canvas id="cv" role="img" aria-label="Tabellone del volo"></canvas></div></div>
+<div class="meta"><span id="sync">Radar: in attesa</span><span class="mr"><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a>
+<button id="vshare" aria-label="Crea l'immagine da condividere"><canvas data-dot="CONDIVIDI" data-p="2"></canvas></button>
+<button id="vopen" aria-label="Voli e impostazioni del gate"><canvas data-dot="VOLI + GATE" data-p="2"></canvas></button></span></div>
 <div id="right">
 <div id="mapbox"><canvas id="mp" role="img" aria-label="Mappa della rotta"></canvas></div>
 <div id="infobox"><canvas id="inf" role="img" aria-label="Dettagli del volo"></canvas></div>
 </div>
-<div class="meta"><span id="sync">Radar: in attesa</span><span class="mr"><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a>
-<button id="vshare" aria-label="Crea l'immagine da condividere"><canvas data-dot="CONDIVIDI" data-p="2"></canvas></button>
-<button id="vopen" aria-label="Cerca un volo e impostazioni del volo"><canvas data-dot="VOLI" data-p="2"></canvas></button></span></div>
 </div>
 
 <section id="cond" hidden aria-label="Condividi">
@@ -134,7 +134,8 @@ input::placeholder{color:var(--dim);opacity:1}
 <div class="card" id="set">
   <div class="lbl"><canvas data-dot="IMPOSTAZIONI" data-c="dim" data-p="2.2"></canvas><canvas id="curfl"></canvas></div>
   <div class="grp"><div class="lbl"><canvas data-dot="GATE" data-c="dim" data-p="2.2"></canvas></div>
-    <input id="gate" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="--" aria-label="Gate"></div>
+    <input id="gate" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="--" aria-label="Gate manuale" aria-describedby="gate-source">
+    <div id="gate-source" class="note" role="status"></div></div>
   <div class="grp"><div class="lbl"><canvas data-dot="RITARDO" data-c="dim" data-p="2.2"></canvas><span id="dv" role="status"></span></div>
     <div class="btns"><button id="dm" aria-label="Meno 15 minuti"><canvas data-dot="-15" data-p="2.2"></canvas></button>
     <button id="dp" aria-label="Più 15 minuti"><canvas data-dot="+15" data-p="2.2"></canvas></button>
@@ -143,7 +144,7 @@ input::placeholder{color:var(--dim);opacity:1}
     <div class="btns"><button id="s0" aria-pressed="true"><canvas data-dot="NORMALE" data-p="2"></canvas></button>
     <button id="s1" aria-pressed="false"><canvas data-dot="IMBARCO" data-p="2"></canvas></button>
     <button id="s2" aria-pressed="false"><canvas data-dot="CHIUSO" data-p="2"></canvas></button></div></div>
-  <p class="note">Posizione, quota e velocità arrivano dal radar ADS-B gratuito (adsb.lol), solo quando l'aereo è in volo e ricevuto. Gate e ritardo non li fornisce nessuna API gratuita: inseriscili qui oppure apri "Stato live".</p>
+  <p class="note">Quando è disponibile, il gate si aggiorna automaticamente. Il gate manuale ha la precedenza e si salva in questo browser insieme a ritardo e stato. Il radar aggiorna la posizione ogni minuto quando riceve l'aereo.</p>
 </div>
 </div>
 </section>
@@ -190,14 +191,22 @@ function cached(store,g,extra,paint){const k=g.k+extra;if(store.k!==k){const c=d
 function blit(x,c,bgc,g){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(bgc,0,0);x.setTransform(g.d,0,0,g.d,g.ox*g.d,g.oy*g.d)}
 const offDots=g=>b=>{b.fillStyle=OFF;b.beginPath();for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){b.moveTo((x+.5)*g.p+g.r,(y+.5)*g.p);b.arc((x+.5)*g.p,(y+.5)*g.p,g.r,0,6.2832)}b.fill()};
 const BG={},MBG={},IBG={};
+const preset=CONFIG;
 try{const c=JSON.parse(localStorage.getItem('fl:cfg')||'null');if(c&&c.callsign&&c.origin&&c.dest)CONFIG=c}catch(e){}
-const mkEv=()=>({id:CONFIG.num+CONFIG.dep,num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz});
+const mkEv=()=>({num:CONFIG.num,from:CONFIG.from,to:CONFIG.to,dep:Date.parse(CONFIG.dep),arr:Date.parse(CONFIG.arr),tz:CONFIG.depTz});
 let ev=mkEv();
 let st={gate:'',delay:0,stat:0},radar=null,radarAt=0,radarErr='',msg='';
+let autoGate='',gateStatus='',gatePolling=null;
+const GATE_INTERVAL=15*60000;
+const shownGate=()=>st.gate||autoGate;
 const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,p=r(c-a),q=r(d-b),h=Math.sin(p/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(q/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const fmt=(ms,tz)=>new Intl.DateTimeFormat('it-IT',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:tz}).format(new Date(ms));
-const key=()=>'fl:'+ev.id;
-function readSaved(){try{const s=JSON.parse(localStorage.getItem(key())||'null');if(s)st=Object.assign({gate:'',delay:0,stat:0},s)}catch(e){}}
+const key=()=>'fl:'+ev.num+':'+ev.dep;
+function readSaved(){try{
+  const legacyPreset=ev.num===preset.num&&ev.dep===Date.parse(preset.dep)?localStorage.getItem('fl:'+preset.num+preset.dep):null;
+  const s=JSON.parse(localStorage.getItem(key())||localStorage.getItem('fl:'+ev.num+CONFIG.dep)||legacyPreset||'null');
+  if(s)st=Object.assign({gate:'',delay:0,stat:0},s)
+}catch(e){}}
 function save(){try{localStorage.setItem(key(),JSON.stringify(st))}catch(e){}}
 
 // ---- testo a punti: aggiunge celle accese a "out" ----
@@ -215,23 +224,27 @@ function textT(o,str,c0,r0,s,color){let x=c0;[...str].forEach(ch=>{
 const hsep=(o,r,c0,c1)=>{for(let x=c0;x<c1;x+=2)o.push([x,r,SEP])};
 const vsep=(o,c,r0,r1)=>{for(let y=r0;y<r1;y+=2)o.push([c,y,SEP])};
 const bar=(o,r,w,f)=>{const n=Math.round(f*w);for(let x=0;x<w;x++)for(let y=r;y<r+2;y++)o.push([x,y,x<n?ON:SEP])};
+const RADAR_FRESH_MS=2*60000;
+const freshRadar=(now=Date.now())=>!!radar&&now-radar.positionAt<RADAR_FRESH_MS;
+const atDestination=()=>radar.onGround&&hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon)<=5;
 function model(){
-  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
-  let sTxt='IN ORARIO',sCol=ON;
+  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
+  let sTxt='PROGRAMMATO',sCol=ON;
   if(st.stat===2){sTxt='GATE CHIUSO';sCol=RED}
   else if(st.stat===1){sTxt='IMBARCO';sCol=GRN}
   else if(st.delay>0){sTxt='RITARDO +'+(st.delay<100?st.delay+'M':(st.delay/60).toFixed(1)+'H');sCol=RED}
   let s=Math.round((dep-now)/1000),cd,lab='PARTENZA TRA';
   if(fresh&&!radar.onGround){cd='IN VOLO';lab='STATO'}
-  else if(now>=arr){cd=radarAt&&(!radar||radar.onGround)?'ATTERRATO':'ORARIO SCADUTO';lab='STATO'}   // a terra sul radar o sparito: atterrato
-  else if(fresh&&radar.onGround&&s<=0){cd='A TERRA';lab='STATO'}                                  // partenza prevista passata ma ancora fermo
-  else if(s<=0){cd='IN VOLO';lab='STATO'}
+  else if(fresh&&atDestination()){cd='ATTERRATO';lab='STATO'}
+  else if(fresh&&s<=0){cd='A TERRA';lab='STATO'}
+  else if(now>=arr){cd='ORARIO SCADUTO';lab='STATO'}
+  else if(s<=0){cd='VOLO STIMATO';lab='STATO'}
   else{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=n=>String(n).padStart(2,'0');
     cd=h>=100?Math.floor(h/24)+'G '+z(h%24)+'H':'T-'+z(h)+':'+z(m)+':'+z(s%60)}
   let f=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),v=['--','--','--'];
   if(fresh){const tot=hav(CONFIG.origin.lat,CONFIG.origin.lon,CONFIG.dest.lat,CONFIG.dest.lon),dist=hav(radar.lat,radar.lon,CONFIG.dest.lat,CONFIG.dest.lon);
     f=Math.min(1,Math.max(0,1-dist/tot));
-    v=[radar.onGround?'0':String(Math.round(radar.alt/0.3048/100)).padStart(3,'0'),String(Math.round(radar.speed*3.6)),String(Math.round(dist))]}
+    v=[radar.alt==null?'--':radar.onGround?'0':String(Math.round(radar.alt/0.3048/100)).padStart(3,'0'),radar.speed==null?'--':String(Math.round(radar.speed*3.6)),String(Math.round(dist))]}
   return{fresh,dep,sTxt,sCol,cd,lab,f,v,rs:fresh?'RADAR LIVE':'RADAR OFF'};
 }
 function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.fresh?GRN:DIM);
@@ -241,7 +254,7 @@ function head(o,m){text(o,'VOLO',0,0,1,DIM);text(o,m.rs,GW-width(m.rs,1),0,1,m.f
 function tall(o,m){
   head(o,m);
   text(o,'GATE',0,88,1,DIM);text(o,'STATO',52,88,1,DIM);
-  text(o,st.gate||'--',0,98,2,ON);text(o,m.sTxt,52,98,1,m.sCol);
+  const gate=shownGate()||'--';text(o,gate,0,98,gate.length<=4?2:1,ON);text(o,m.sTxt,52,98,1,m.sCol);
   if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),52,108,1,ON);
   hsep(o,116,0,GW);
   text(o,m.lab,0,120,1,DIM);text(o,m.cd,0,130,m.cd.length>10?1:2,ON);
@@ -253,7 +266,7 @@ function wide(o,m){
   head(o,m);
   text(o,m.lab,0,88,1,DIM);text(o,m.cd,0,98,m.cd.length>10?1:2,ON);
   vsep(o,128,10,112);
-  text(o,'GATE',134,10,1,DIM);text(o,st.gate||'--',134,20,3,ON);
+  const gate=shownGate()||'--';text(o,'GATE',134,10,1,DIM);text(o,gate,134,20,gate.length<=4?3:gate.length<=7?2:1,ON);
   text(o,'STATO',134,46,1,DIM);text(o,m.sTxt,134,56,1,m.sCol);
   if(st.delay>0)text(o,'NUOVO '+fmt(m.dep,ev.tz),134,66,1,ON);
   hsep(o,76,134,GW);
@@ -265,6 +278,7 @@ function scene(){const o=[],m=model();LAY==='wide'?wide(o,m):tall(o,m);return o}
 
 function draw(){
   if($('wrap').hidden)return;
+  syncRadar();
   setLay();DASH=dq.matches;
   if(DASH)dashP=(cv.getBoundingClientRect().width||216)/216;
   const g=geom(cv,GW,ROWS+14),p=g.p,r=g.r;
@@ -274,7 +288,7 @@ function draw(){
   for(const c in groups){cx.fillStyle=c;cx.shadowColor=c==SEP?'transparent':c+'88';cx.shadowBlur=p*.8;cx.beginPath();
     groups[c].forEach(([x,y])=>{cx.moveTo((x+.5)*p+r,(y+.5)*p);cx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});cx.fill()}
   cx.shadowBlur=0;
-  cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(st.gate||'non assegnato'));
+  cv.setAttribute('aria-label','Volo '+ev.num+' '+ev.from+' '+ev.to+', partenza '+fmt(ev.dep,ev.tz)+', gate '+(shownGate()||'non disponibile'));
   drawMap();drawInfo();
 }
 
@@ -300,11 +314,12 @@ function labels(){
 }
 function ui(){
   $('gate').value=st.gate;
+  showGateSource();
   [0,1,2].forEach(i=>$('s'+i).setAttribute('aria-pressed',String(st.stat===i)));
   labels();
 }
 function upd(){save();ui();draw()}
-$('gate').addEventListener('input',e=>{st.gate=e.target.value.toUpperCase().slice(0,4);save();draw()});
+$('gate').addEventListener('input',e=>{st.gate=e.target.value.trim().toUpperCase().slice(0,4);save();showGateSource();draw()});
 $('dm').onclick=()=>{st.delay=Math.max(0,st.delay-15);upd()};
 $('dp').onclick=()=>{st.delay=Math.min(600,st.delay+15);upd()};
 $('d0').onclick=()=>{st.delay=0;upd()};
@@ -312,27 +327,41 @@ $('d0').onclick=()=>{st.delay=0;upd()};
 addEventListener('resize',draw);try{const ro=new ResizeObserver(()=>draw());ro.observe($('board'));ro.observe($('mapbox'));ro.observe($('infobox'))}catch(e){}mq.addEventListener&&mq.addEventListener('change',draw);
 setInterval(draw,1000);
 
+function syncRadar(){
+  const el=$('sync'),status=radarErr||(!radarAt?'Radar: in attesa':
+    'Radar '+fmt(radarAt,ev.tz)+(freshRadar()?(radar.onGround?' · a terra':' · in volo'):' · posizione non disponibile'));
+  if(el.textContent!==status)el.textContent=status;
+}
 function sync(){
   $('vmsg').textContent=msg;
-  $('sync').textContent=msg||(radarAt?'Radar '+fmt(radarAt)+(radar?' · in volo':' · non visibile'):(radarErr||'Radar: in attesa'));
+  syncRadar();
   $('trk').href='https://www.flightradar24.com/data/flights/'+encodeURIComponent(ev.num.toLowerCase());
 }
 // Radar: adsb.lol tramite il proxy in RADAR_URL (i radar pubblici non ammettono richieste dal browser).
 // Cerca per callsign, quindi una sola richiesta leggera al minuto, da 1 h prima della partenza a 6 h dopo l'arrivo stimato (gli orari inseriti a mano possono essere in ritardo).
-const pickAc=j=>(j.ac||[]).find(x=>x.lat!=null&&x.lon!=null);
+const positionAge=a=>Math.max(0,a.seen_pos??a.seen??0)*1000;
+const pickAc=j=>(j.ac||[]).find(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&positionAge(a)<RADAR_FRESH_MS);
 // unita SI: quota in m, velocita in m/s, rateo verticale in m/s
-const acToRadar=a=>{const g=a.alt_baro==='ground';return{lat:a.lat,lon:a.lon,alt:g?0:(a.alt_baro??a.alt_geom??0)*.3048,speed:(a.gs||0)*.514444,hdg:a.track||0,icao24:a.hex,vrate:a.baro_rate!=null?a.baro_rate*.00508:null,squawk:a.squawk,onGround:g}};
+const acToRadar=a=>{
+  const g=a.alt_baro==='ground',alt=a.alt_baro??a.alt_geom;
+  return{lat:a.lat,lon:a.lon,positionAt:radarAt-positionAge(a),alt:g?0:alt==null?null:alt*.3048,
+    speed:a.gs==null?null:a.gs*.514444,hdg:a.track??null,vrate:a.baro_rate!=null?a.baro_rate*.00508:null,squawk:a.squawk,onGround:g}
+};
+let polling=null;
 async function poll(){
+  const C=CONFIG;
+  if(polling===C)return;
   const now=Date.now();
   if(!RADAR_URL){radarErr='Radar: proxy non configurato';sync();return}
   if(now<ev.dep+st.delay*60000-3600e3||now>ev.arr+st.delay*60000+6*3600e3){radarErr='Radar: fuori finestra';sync();return}
-  const C=CONFIG;
+  polling=C;
   try{
     const j=await getJ(RADAR_URL+'?callsign='+encodeURIComponent(CONFIG.callsign));if(C!==CONFIG)return;
     radarAt=Date.now();radarErr='';
     const a=pickAc(j);radar=a?acToRadar(a):null;
     if(a){info.type=a.t||info.type;info.reg=a.r||info.reg}
   }catch(e){if(C!==CONFIG)return;radarErr='Radar non raggiungibile'}
+  finally{if(polling===C)polling=null}
   sync();draw();
 }
 
@@ -385,7 +414,7 @@ function mapScene(cols,rows){
     pj=(lat,lon)=>[cols/2+(((lon-lonC+540)%360)-180)*kx,cy-(lat-latC)*ky];
   const sig=[kx.toFixed(3),lonC.toFixed(2),latC.toFixed(2),cy].join(),
     land=()=>{const a=new Uint8Array(cols*rows);for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)a[y*cols+x]=maskBit(lonC+(x+.5-cols/2)/kx,latC-(y+.5-cy)/ky);return a};
-  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
+  const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=freshRadar(now);
   const ft=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),inFlight=now>dep&&now<arr;
   const out=[];
   let tf=ft,pos=null,live=false;
@@ -406,14 +435,14 @@ function mapScene(cols,rows){
     text(out,label,lx,ly,1,ON)};
   let status='IN ATTESA';
   if(pos){const pq=pj(pos.lat,pos.lon),c=Math.round(pq[0]),r2=Math.round(pq[1]);
-    let hd=live&&radar.hdg?radar.hdg:null;
+    let hd=live?radar.hdg:null;
     if(hd==null){const q=gc(O,D,Math.min(1,ft+.01)),p2=pj(q.lat,q.lon);hd=Math.atan2(p2[0]-pq[0],-(p2[1]-pq[1]))*180/Math.PI}
     const col=live?GRN:ON;
     for(let y=-8;y<=8;y++)for(let x=-8;x<=8;x++)if(x*x+y*y<=56)out.push([c+x,r2+y,HALO]);
     planeCells(hd).forEach(([x,y])=>out.push([c+x,r2+y,col]));
     status=live?'POS. LIVE':'POS. STIMATA'}
-  else if(now>=arr&&radarAt)status='ATTERRATO';
-  else if(gnd)status='A TERRA';
+  else if(gnd)status=atDestination()?'ATTERRATO':'A TERRA';
+  else if(now>=arr)status='ORARIO SCADUTO';
   ap(O,D,CONFIG.from);ap(D,O,CONFIG.to);   // aeroporti ed etichette per ultimi: restano leggibili anche con l'aereo vicino
   for(let y=rows-10;y<rows;y++)for(let x=0;x<width(status,1)+3;x++)out.push([x,y,HALO]);
   text(out,status,2,rows-9,1,live?GRN:DIM);
@@ -437,15 +466,48 @@ function drawMap(){
 }
 
 // ---- dettagli volo: dati gratuiti senza chiave, ognuno opzionale ----
-// adsbdb.com (compagnia, tipo e matricola), open-meteo.com (meteo dei due aeroporti: dato di modello sulle coordinate, non il METAR; aviationweather.gov non ammette richieste dal browser). Se una fonte non risponde resta "--".
+// adsbdb.com (rotta e compagnia), radar ADS-B (tipo e matricola), open-meteo.com (meteo sulle coordinate degli aeroporti).
 const info={airline:'',type:'',reg:'',wx:[],acFor:''};
 const inf=$('inf'),ix=inf.getContext('2d'),IR=124;
-const getJ=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()};
+const getJ=async u=>{
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const r=await fetch(u,{cache:'no-store',signal:controller.signal});
+    if(!r.ok)throw new Error(r.status);
+    return await r.json()
+  }finally{clearTimeout(timeout)}
+};
+function showGateSource(){
+  const el=$('gate-source'),status=st.gate?'Gate manuale attivo':gateStatus;
+  if(el.textContent!==status)el.textContent=status;
+}
+async function loadGate(){
+  const C=CONFIG,now=Date.now(),dep=ev.dep+st.delay*60000;
+  if(gatePolling===C)return;
+  if(!RADAR_URL||now<dep-3600e3||now>dep+3600e3){
+    autoGate='';gateStatus='Gate automatico disponibile vicino alla partenza';
+    showGateSource();draw();return
+  }
+  const parts=new Intl.DateTimeFormat('it-IT',{timeZone:ev.tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ev.dep);
+  const date=['year','month','day'].map(name=>parts.find(p=>p.type===name).value).join('-');
+  const params=new URLSearchParams({flight:ev.num,date,origin:ev.from,to:ev.to});
+  gatePolling=C;
+  try{
+    const data=await getJ(RADAR_URL+'/gate?'+params);
+    if(C!==CONFIG)return;
+    autoGate=data.gate||'';
+    gateStatus=autoGate?'Gate automatico '+autoGate:'Gate automatico non disponibile';
+  }catch(e){
+    if(C!==CONFIG)return;
+    autoGate='';gateStatus='Servizio gate non disponibile';
+  }finally{if(gatePolling===C)gatePolling=null}
+  showGateSource();draw();
+}
 async function loadRoute(){try{
-  const ck='fl:route:'+CONFIG.callsign;let c=null;try{c=JSON.parse(localStorage.getItem(ck)||'null')}catch(e){}
-  if(!c){const j=await getJ('https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(CONFIG.callsign));const f=j&&j.response&&j.response.flightroute;
+  const C=CONFIG,ck='fl:route:'+C.callsign;let c=null;try{c=JSON.parse(localStorage.getItem(ck)||'null')}catch(e){}
+  if(!c){const j=await getJ('https://api.adsbdb.com/v0/callsign/'+encodeURIComponent(C.callsign));const f=j&&j.response&&j.response.flightroute;
     c={airline:(f&&f.airline&&f.airline.name)||''};try{localStorage.setItem(ck,JSON.stringify(c))}catch(e){}}
-  info.airline=c.airline;draw()}catch(e){}}
+  if(C===CONFIG){info.airline=c.airline||C.airline||'';draw()}}catch(e){}}
 // codici WMO -> condizione breve e se disturba il volo (nebbia, neve, pioggia forte, temporale)
 const wmo=c=>c<=1?['SERENO',0,'sun']:c<=3?[c===2?'NUVOLE':'COPERTO',0,'cloud']:c<=48?['NEBBIA',1,'fog']:c<=57?['PIOGGERELLA',0,'rain']:c<=65?['PIOGGIA',c>=65?1:0,'rain']:c<=67?['GELO',1,'rain']:c<=77?['NEVE',1,'snow']:c<=82?['ROVESCI',0,'rain']:c<=86?['NEVE',1,'snow']:['TEMPORALE',1,'storm'];
 // icone meteo 9x9 a punti
@@ -464,7 +526,7 @@ const hm=min=>Math.floor(min/60)+'H'+String(Math.round(min%60)).padStart(2,'0');
 function drawInfo(){
   const dash=DASH,IC=dash?216:100,IRr=dash?70:140,g=geom(inf,IC,IRr),p=g.p,r=g.r;
   blit(ix,inf,cached(IBG,g,'',offDots(g)),g);
-  const now=Date.now(),fresh=!!radar&&now-radarAt<600000,o=[],T=(s,x,y,c)=>text(o,s,x,y,1,c||ON),cut=(s,n)=>clean(s||'').slice(0,n)||'--';
+  const now=Date.now(),fresh=freshRadar(now),o=[],T=(s,x,y,c)=>text(o,s,x,y,1,c||ON),cut=(s,n)=>clean(s||'').slice(0,n)||'--';
   T('DETTAGLI VOLO',0,0,DIM);
   const vr=fresh&&radar.vrate!=null?(radar.vrate>1?'SALITA':radar.vrate<-1?'DISCESA':'LIVELLO'):'--';
   const cells=[['VETTORE',cut(info.airline,8)],['AEREO',cut(info.type,8)],
@@ -487,7 +549,7 @@ function drawInfo(){
 }
 
 // ---- selettore volo: numero volo + ora di partenza locale -> rotta (adsbdb), fusi (open-meteo), arrivo stimato ----
-// Orari e gate non li fornisce nessuna API gratuita: la partenza la inserisce l'utente, l'arrivo si stima dalla distanza.
+// La partenza si inserisce a mano o si stima dal radar. L'arrivo è una stima.
 function estimateMinutes(km){
   // TODO(human): durata stimata del volo in minuti, data la distanza in km.
   return Math.round(km/800*60);
@@ -521,15 +583,17 @@ async function lookupFlight(num,hh,mm){
     origin:{lat:O.latitude,lon:O.longitude},dest:{lat:D.latitude,lon:D.longitude}}}
 function setFlight(c){
   CONFIG=c;ev=mkEv();radar=null;radarAt=0;radarErr='';st={gate:'',delay:0,stat:0};
+  autoGate='';gateStatus='';
   Object.assign(info,{airline:c.airline||'',type:'',reg:'',wx:[],acFor:''});
   try{localStorage.setItem('fl:cfg',JSON.stringify(c))}catch(e){}
-  readSaved();ui();sync();draw();poll();loadMeteo()}
+  readSaved();ui();sync();draw();poll();loadGate();loadMeteo()}
 function say(t){msg=t;sync();clearTimeout(say.t);if(t)say.t=setTimeout(()=>{msg='';sync()},6000)}
 async function pickFlight(){
+  const b=$('fgo');if(b.disabled)return;
   const num=clean($('fnum').value).replace(/[^A-Z0-9]/g,''),t=$('ftime').value.trim(),m=/^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(t);
   if(!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(num)){say('Numero volo non valido');$('fnum').focus();return}
   if(t&&!m){say('Ora di partenza non valida (HH:MM)');$('ftime').focus();return}
-  const b=$('fgo');b.disabled=true;say('Ricerca volo...');
+  b.disabled=true;say('Ricerca volo...');
   try{const c=await lookupFlight(num,m&&+m[1],m&&+m[2]);setFlight(c);addHist(c);say('');location.hash=''}
   catch(e){say({nf:'Volo non trovato',norad:'Radar non configurato: inserisci l\'ora',ground:'Volo non in volo: inserisci l\'ora'}[e.message]||'Servizio non raggiungibile')}
   finally{b.disabled=false}}
@@ -611,7 +675,7 @@ addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});
 $('vshare').onclick=()=>{location.hash='condividi'};
 $('cback').onclick=()=>{location.hash=''};
-readSaved();ui();sync();route();poll();loadRoute();loadMeteo();setInterval(loadMeteo,900000);setInterval(poll,60000);
+readSaved();ui();sync();route();poll();loadGate();loadRoute();loadMeteo();setInterval(loadMeteo,900000);setInterval(poll,60000);setInterval(loadGate,GATE_INTERVAL);
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>

@@ -1,12 +1,57 @@
 // Proxy radar per Flight-tracker: inoltra la ricerca per callsign ad adsb.lol e aggiunge CORS.
 // Uso: GET /?callsign=TAR719  ->  JSON di adsb.lol ({ac:[...]}).
 const UPSTREAM = 'https://api.adsb.lol/v2/callsign/';
+const GATE_UPSTREAM = 'https://api.aviationstack.com/v1/flights';
+const GATE_CACHE_SECONDS = 15 * 60;
 // Origini ammesse: il sito su GitHub Pages, i test in locale e il file aperto dal Finder ("null").
 const ALLOWED = ['https://aridisco.github.io', 'null'];
 const allowed = o => ALLOWED.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 
+async function findGate({ origin: workerOrigin, searchParams }, env, json) {
+  const flight = (searchParams.get('flight') || '').trim().toUpperCase();
+  const date = searchParams.get('date') || '';
+  const origin = (searchParams.get('origin') || '').toUpperCase();
+  const to = (searchParams.get('to') || '').toUpperCase();
+  const day = Date.parse(date);
+  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(flight) ||
+      !/^[A-Z]{3,4}$/.test(origin) || !/^[A-Z]{3,4}$/.test(to) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day) ||
+      new Date(day).toISOString().slice(0, 10) !== date || Math.abs(day - today) > 86400000) {
+    return json({ error: 'flight' }, 400);
+  }
+  if (!env?.AVIATIONSTACK_API_KEY) return json({ error: 'gate_not_configured' }, 503);
+
+  const headers = { 'Cache-Control': 'public, max-age=' + GATE_CACHE_SECONDS };
+  const cache = caches.default;
+  const cacheKey = new Request(workerOrigin + '/gate?' + new URLSearchParams({ flight, date, origin, to }));
+  try {
+    const cached = await cache.match(cacheKey).catch(() => undefined);
+    if (cached) return json(await cached.json(), 200, headers);
+
+    const url = new URL(GATE_UPSTREAM);
+    url.searchParams.set('access_key', env.AVIATIONSTACK_API_KEY);
+    url.searchParams.set(flight.match(/^[A-Z]{3}\d/) ? 'flight_icao' : 'flight_iata', flight);
+    if (origin.length === 3) url.searchParams.set('dep_iata', origin);
+    if (to.length === 3) url.searchParams.set('arr_iata', to);
+    url.searchParams.set('limit', '10');
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error' });
+    if (!r.ok) return json({ error: 'gate_upstream' }, 502);
+    const payload = await r.json();
+    if (!Array.isArray(payload.data)) return json({ error: 'gate_upstream' }, 502);
+    const codeMatches = (airport, code) => airport?.iata === code || airport?.icao === code;
+    const matches = payload.data.filter(f => f.flight_date === date && codeMatches(f.departure, origin) && codeMatches(f.arrival, to));
+    const gate = matches.length === 1 ? matches[0].departure.gate?.trim().toUpperCase() : null;
+    const result = { gate: /^[A-Z0-9-]{1,8}$/.test(gate || '') ? gate : null };
+    await cache.put(cacheKey, Response.json(result, { headers })).catch(() => {});
+    return json(result, 200, headers);
+  } catch {
+    return json({ error: 'gate_upstream' }, 502);
+  }
+}
+
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
     const cors = allowed(origin) ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {};
     const json = (body, status = 200, extra = {}) =>
@@ -16,7 +61,9 @@ export default {
     if (req.method !== 'GET') return json({ error: 'method' }, 405);
     if (origin && !allowed(origin)) return json({ error: 'origin' }, 403);
 
-    const cs = (new URL(req.url).searchParams.get('callsign') || '').trim().toUpperCase();
+    const url = new URL(req.url);
+    if (url.pathname === '/gate') return findGate(url, env, json);
+    const cs = (url.searchParams.get('callsign') || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{3,8}$/.test(cs)) return json({ error: 'callsign' }, 400);
 
     try {
