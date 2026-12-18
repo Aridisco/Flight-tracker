@@ -43,7 +43,7 @@ async function findGate({ origin: workerOrigin, searchParams }, env, json) {
     if (origin.length === 3) url.searchParams.set('dep_iata', origin);
     if (to.length === 3) url.searchParams.set('arr_iata', to);
     url.searchParams.set('limit', '10');
-    const r = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error' });
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'manual' });
     const payload = await r.json().catch(() => null);
     if (!r.ok || !Array.isArray(payload?.data)) {
       return json({ error: gateError(r.status, payload?.error?.code), upstream_status: r.status }, 502);
