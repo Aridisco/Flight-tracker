@@ -16,7 +16,7 @@
 html,body{margin:0;background:var(--bg);color:var(--on);font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
 body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));margin:0 auto;max-width:560px}
 #wrap{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-#wrap[hidden],#voli[hidden]{display:none}
+#wrap[hidden],#voli[hidden],#cond[hidden]{display:none}
 #left,#right{display:grid;gap:12px;min-width:0;align-content:start}
 @media (min-width:600px){body{max-width:660px}}
 @media (max-width:380px){body{font-size:13px}#board{padding:10px}.card{padding:14px 10px 10px}.btns{gap:6px}button{padding:0 8px}}
@@ -46,18 +46,25 @@ body{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-rig
 #mp,#inf{width:100%}
 canvas{display:block}
 #cv{width:100%}
-.meta{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--dim);font-size:12px;margin:2px 2px 0}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;color:var(--dim);font-size:12px;margin:2px 2px 0}
 .meta .mr{display:flex;align-items:center;gap:14px}
 .meta a{color:var(--dim);white-space:nowrap}
 .meta button{min-height:40px;padding:0 14px}
 .card{border:1px solid var(--line);border-radius:14px;padding:16px 14px 14px;background-color:var(--panel)}
 /* vista Voli: ricerca, recenti e impostazioni del volo */
-#voli{max-width:980px;margin:0 auto}
+#voli,#cond{max-width:980px;margin:0 auto}
 .vh{display:flex;align-items:center;gap:18px;margin:0 0 14px}
 .vgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
 .vcol{display:grid;gap:12px;min-width:0}
 @media (min-width:860px){.vgrid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
 .vmsg{min-height:1.45em;margin:8px 0 0;color:var(--dim);font-size:12px}
+/* vista Condividi: anteprima dell'immagine e formato */
+.shgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);align-items:start}
+@media (min-width:860px){.shgrid{grid-template-columns:minmax(0,1fr) 300px}}
+.shprev{display:grid;justify-items:center;padding:12px}
+#shcv{max-width:100%;max-height:72vh;width:auto;height:auto;border-radius:6px}
+.shgrid .card .btns{margin-top:0}
+.shgrid .card .grp+.btns{margin-top:4px}
 #set>.lbl{margin-bottom:16px;flex-wrap:wrap;row-gap:8px}
 .vgrid>*,.card{min-width:0}
 #voli{overflow-wrap:anywhere}
@@ -99,8 +106,19 @@ input::placeholder{color:var(--dim);opacity:1}
 <div id="infobox"><canvas id="inf" role="img" aria-label="Dettagli del volo"></canvas></div>
 </div>
 <div class="meta"><span id="sync">Radar: in attesa</span><span class="mr"><a id="trk" href="#" target="_blank" rel="noopener">Stato live</a>
+<button id="vshare" aria-label="Crea l'immagine da condividere"><canvas data-dot="CONDIVIDI" data-p="2"></canvas></button>
 <button id="vopen" aria-label="Cerca un volo e impostazioni del volo"><canvas data-dot="VOLI" data-p="2"></canvas></button></span></div>
 </div>
+
+<section id="cond" hidden aria-label="Condividi">
+<div class="vh"><button id="cback" aria-label="Torna al tabellone"><canvas data-dot="TABELLONE" data-p="2"></canvas></button><canvas data-dot="CONDIVIDI" data-c="dim" data-p="3"></canvas></div>
+<div class="shgrid">
+<div class="card shprev"><canvas id="shcv" role="img" aria-label="Anteprima dell'immagine da condividere"></canvas></div>
+<div class="card"><div class="grp"><div class="lbl"><canvas data-dot="FORMATO" data-c="dim" data-p="2.2"></canvas></div>
+  <div class="btns"><button id="fs" aria-pressed="true"><canvas data-dot="STORY" data-p="2"></canvas></button><button id="fp" aria-pressed="false"><canvas data-dot="POST" data-p="2"></canvas></button></div></div>
+  <div class="btns"><button id="fsave" aria-label="Salva l'immagine PNG"><canvas data-dot="SALVA" data-p="2"></canvas></button><button id="fsend" hidden aria-label="Invia l'immagine con le app del telefono"><canvas data-dot="INVIA" data-p="2"></canvas></button></div></div>
+</div>
+</section>
 
 <section id="voli" hidden aria-label="Voli">
 <div class="vh"><button id="vback" aria-label="Torna al tabellone"><canvas data-dot="TABELLONE" data-p="2"></canvas></button><canvas data-dot="VOLI" data-c="dim" data-p="3"></canvas></div>
@@ -351,8 +369,10 @@ function planeCells(hd){
       if(inPoly(PLP,px*cs+py*sn,-px*sn+py*cs))n++}
     if(n/(SS*SS)>=.34)o.push([Math.floor(cx-h+.5),Math.floor(cy-h+.5)])}
   return PLC[k]=o}
-function drawMap(){
-  const g=geom(mp,100,76),cols=g.cols,rows=g.rows,p=g.p,r=g.r,O=CONFIG.origin,D=CONFIG.dest;
+// Scena della mappa su una griglia cols x rows: restituisce le celle da disegnare e la terra (calcolata solo se serve).
+// La usano sia il canvas del tabellone sia l'immagine da condividere.
+function mapScene(cols,rows){
+  const O=CONFIG.origin,D=CONFIG.dest;
   // Inquadratura: contiene sempre tutto il percorso (anche cerchi massimi che salgono di latitudine o attraversano
   // l'antimeridiano), con margine per le etichette degli aeroporti e per lo stato in basso.
   const unw=lo=>{while(lo-O.lon>180)lo-=360;while(lo-O.lon<-180)lo+=360;return lo};
@@ -362,12 +382,8 @@ function drawMap(){
     mX=16,mT=16,mB=24,cy=mT+(rows-mT-mB)/2,
     kx=Math.min(12.5,(cols-2*mX)/Math.max(lo1-lo0,.5),(rows-mT-mB)/(Math.max(la1-la0,.5)*YRc)),ky=kx*YRc,
     pj=(lat,lon)=>[cols/2+(((lon-lonC+540)%360)-180)*kx,cy-(lat-latC)*ky];
-  const bgc=cached(MBG,g,[kx.toFixed(3),lonC.toFixed(2),latC.toFixed(2),cy].join(),b=>{
-    const land=new Uint8Array(cols*rows);
-    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)land[y*cols+x]=maskBit(lonC+(x+.5-cols/2)/kx,latC-(y+.5-cy)/ky);
-    [[SEA,0],[LAND,1]].forEach(([col,v])=>{b.fillStyle=col;b.beginPath();
-      for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(land[y*cols+x]===v){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill()})});
-  blit(mx,mp,bgc,g);
+  const sig=[kx.toFixed(3),lonC.toFixed(2),latC.toFixed(2),cy].join(),
+    land=()=>{const a=new Uint8Array(cols*rows);for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)a[y*cols+x]=maskBit(lonC+(x+.5-cols/2)/kx,latC-(y+.5-cy)/ky);return a};
   const now=Date.now(),dMs=st.delay*60000,dep=ev.dep+dMs,arr=ev.arr+dMs,fresh=!!radar&&now-radarAt<600000;
   const ft=Math.min(1,Math.max(0,(now-dep)/(arr-dep))),inFlight=now>dep&&now<arr;
   const out=[];
@@ -398,13 +414,23 @@ function drawMap(){
   ap(O,D,CONFIG.from);ap(D,O,CONFIG.to);   // aeroporti ed etichette per ultimi: restano leggibili anche con l'aereo vicino
   for(let y=rows-10;y<rows;y++)for(let x=0;x<width(status,1)+3;x++)out.push([x,y,HALO]);
   text(out,status,2,rows-9,1,live?GRN:DIM);
-  // livelli: ogni cella tiene il colore dell'ultimo elemento che l'ha toccata (rotta < aereo < aeroporti < stato)
-  const cell=new Map();out.forEach(([x,y,c])=>{if(x>=0&&y>=0&&x<cols&&y<rows)cell.set(y*cols+x,c)});
+  return{sig,land,out,status,live}
+}
+function paintLand(b,land,cols,rows,p,r){
+  [[SEA,0],[LAND,1]].forEach(([col,v])=>{b.fillStyle=col;b.beginPath();
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(land[y*cols+x]===v){b.moveTo((x+.5)*p+r,(y+.5)*p);b.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)}b.fill()})}
+// livelli: ogni cella tiene il colore dell'ultimo elemento che l'ha toccata (rotta < aereo < aeroporti < stato)
+function paintCells(x,out,cols,rows,p,r){
+  const cell=new Map();out.forEach(([cx,cy,c])=>{if(cx>=0&&cy>=0&&cx<cols&&cy<rows)cell.set(cy*cols+cx,c)});
   const groups={};cell.forEach((c,k)=>(groups[c]??=[]).push([k%cols,Math.floor(k/cols)]));
-  for(const c of [HALO,...Object.keys(groups).filter(k=>k!==HALO)]){if(!groups[c])continue;mx.fillStyle=c;mx.shadowColor=c===HALO?'transparent':c+'88';mx.shadowBlur=p*.8;mx.beginPath();
-    groups[c].forEach(([x,y])=>{mx.moveTo((x+.5)*p+r,(y+.5)*p);mx.arc((x+.5)*p,(y+.5)*p,r,0,6.2832)});mx.fill()}
-  mx.shadowBlur=0;
-  mp.setAttribute('aria-label','Mappa: rotta '+ev.from+' '+ev.to+', '+status.toLowerCase());
+  for(const c of [HALO,...Object.keys(groups).filter(k=>k!==HALO)]){if(!groups[c])continue;x.fillStyle=c;x.shadowColor=c===HALO?'transparent':c+'88';x.shadowBlur=p*.8;x.beginPath();
+    groups[c].forEach(([i,j])=>{x.moveTo((i+.5)*p+r,(j+.5)*p);x.arc((i+.5)*p,(j+.5)*p,r,0,6.2832)});x.fill()}
+  x.shadowBlur=0}
+function drawMap(){
+  const g=geom(mp,100,76),sc=mapScene(g.cols,g.rows);
+  blit(mx,mp,cached(MBG,g,sc.sig,b=>paintLand(b,sc.land(),g.cols,g.rows,g.p,g.r)),g);
+  paintCells(mx,sc.out,g.cols,g.rows,g.p,g.r);
+  mp.setAttribute('aria-label','Mappa: rotta '+ev.from+' '+ev.to+', '+sc.status.toLowerCase());
 }
 
 // ---- dettagli volo: dati gratuiti senza chiave, ognuno opzionale ----
@@ -531,14 +557,54 @@ function renderHist(){
     rm.setAttribute('aria-label','Rimuovi '+nm+' dall\'elenco');rm.appendChild(lab('X',DIM,2));
     rm.onclick=()=>{writeHist(readHist().filter(x=>hkey(x.cfg)!==hkey(cfg)));renderHist()};
     row.append(pick,rm);box.appendChild(row)})}
-// ---- viste: tabellone (#) e voli (#voli) ----
+
+// ---- immagine da condividere: poster a punti in PNG, Story 9:16 (1080x1920) o Post 4:5 (1080x1350) ----
+// Stessa griglia e stesso font del tabellone, passo 8 px (135 colonne). Nella Story il contenuto sta nelle zone sicure di Instagram
+// (circa 270 px liberi sopra e sotto). La mappa e quella del tabellone, inquadrata sul percorso, e occupa lo spazio rimasto.
+let shFmt='story';
+function renderShare(kind){
+  const story=kind==='story',W=1080,H=story?1920:1350,p=8,cols=135,rows=Math.floor(H/p),r=p*.38,X=7,CW=121,
+    t=story?34:8,bottom=story?206:160,mapH=bottom-30-(t+67),c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');x.fillStyle='#0b0905';x.fillRect(0,0,W,H);x.translate(0,(H-rows*p)/2);
+  x.fillStyle=OFF;x.beginPath();for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){x.moveTo((i+.5)*p+r,(j+.5)*p);x.arc((i+.5)*p,(j+.5)*p,r,0,6.2832)}x.fill();
+  const m=model(),o=[],num=ev.num,rt=ev.from+' > '+ev.to,
+    sN=Math.max(1,Math.min(3,Math.floor(CW/(6*num.length-1)))),sR=Math.max(1,Math.min(2,Math.floor(CW/(6*rt.length-1)))),
+    right=(str,s,y,col)=>text(o,str,X+CW-width(str,s),y,s,col),
+    tw=(str,s)=>[...str].reduce((a,ch)=>a+(ch===':'?3:6)*s,0)-s,
+    date=clean(new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',timeZone:ev.tz}).format(ev.dep)).replace('.','');
+  text(o,date,X,t,1,DIM);
+  right(m.cd.startsWith('T-')?m.cd.slice(0,-3):m.cd,1,t,m.fresh?GRN:ON);          // fase: IN VOLO, ATTERRATO o conto alla rovescia HH:MM
+  text(o,num,X,t+11,sN,ON);text(o,rt,X,t+36,sR,ON);
+  if(info.airline)text(o,clean(info.airline).slice(0,16),X,t+54,1,DIM);
+  right(m.sTxt,1,t+54,m.sCol);
+  hsep(o,t+64,X,X+CW);
+  const mt=t+67,ly=mt+mapH+7,dep=fmt(ev.dep,ev.tz),arr=fmt(ev.arr,CONFIG.arrTz),ax=X+CW-tw(arr,2);
+  hsep(o,mt+mapH+3,X,X+CW);
+  text(o,'PARTENZA',X,ly,1,DIM);textT(o,dep,X,ly+9,2,ON);
+  text(o,'ARRIVO',ax,ly,1,DIM);textT(o,arr,ax,ly+9,2,ON);
+  paintCells(x,o,cols,rows,p,r);
+  x.save();x.translate(X*p,mt*p);const sc=mapScene(CW,mapH);paintLand(x,sc.land(),CW,mapH,p,r);paintCells(x,sc.out,CW,mapH,p,r);x.restore();
+  return c}
+function showShare(){
+  const c=renderShare(shFmt),pv=$('shcv');pv.width=c.width;pv.height=c.height;pv.getContext('2d').drawImage(c,0,0);
+  $('fs').setAttribute('aria-pressed',String(shFmt==='story'));$('fp').setAttribute('aria-pressed',String(shFmt==='post'));labels()}
+const shBlob=()=>new Promise(res=>$('shcv').toBlob(res,'image/png')),shName=()=>(ev.num+'-'+ev.from+'-'+ev.to+'-'+shFmt).toLowerCase()+'.png';
+$('fs').onclick=()=>{shFmt='story';showShare()};$('fp').onclick=()=>{shFmt='post';showShare()};
+$('fsave').onclick=async()=>{const b=await shBlob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=shName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+$('fsend').onclick=async()=>{try{await navigator.share({files:[new File([await shBlob()],shName(),{type:'image/png'})]})}catch(e){}};
+try{if(navigator.canShare&&navigator.canShare({files:[new File([new Blob()],'a.png',{type:'image/png'})]}))$('fsend').hidden=false}catch(e){}
+// ---- viste: tabellone (#), voli (#voli) e condividi (#condividi) ----
 function route(){
-  const v=location.hash==='#voli';$('voli').hidden=!v;$('wrap').hidden=v;
-  if(v){renderHist();labels();scrollTo(0,0);if(matchMedia('(pointer:fine)').matches)$('fnum').focus()}else draw()}
+  const h=location.hash,v=h==='#voli',c=h==='#condividi';$('voli').hidden=!v;$('cond').hidden=!c;$('wrap').hidden=v||c;
+  if(v){renderHist();labels();scrollTo(0,0);if(matchMedia('(pointer:fine)').matches)$('fnum').focus()}
+  else if(c){showShare();scrollTo(0,0)}
+  else draw()}
 $('vopen').onclick=()=>{location.hash='voli'};
 $('vback').onclick=()=>{location.hash=''};
 addEventListener('hashchange',route);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash==='#voli')location.hash=''});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});
+$('vshare').onclick=()=>{location.hash='condividi'};
+$('cback').onclick=()=>{location.hash=''};
 readSaved();ui();sync();route();poll();loadRoute();loadMeteo();setInterval(loadMeteo,900000);setInterval(poll,60000);
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
